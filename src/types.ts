@@ -29,6 +29,9 @@ export interface Phase {
   cycle: number;
 }
 
+/** phases: bei jedem Phasenwechsel · workout: nur wenn das Training losgeht und wenn es endet */
+export type WhistleAt = 'phases' | 'workout';
+
 export type SoundScheme =
   | 'pfeife' | 'schiri-lang' | 'schiri-pfiff' | 'sportpfeife' | 'signal'
   | 'gong' | 'glocke' | 'summer' | 'summer-mech' | 'horn' | 'piep' | 'bleep';
@@ -45,6 +48,10 @@ export interface Settings {
   announceNext: boolean;
   musicMode: 'mix' | 'solo';
   ticking: boolean;
+  /** Wann die Pfeife (bzw. das gewählte Signal) ertönt */
+  whistleAt: WhistleAt;
+  /** Auch schon beim Drücken auf Start pfeifen (vor der Vorbereitung) */
+  whistleOnStart: boolean;
   vibration: boolean;
   screenFlash: boolean;
   paleColors: boolean;
@@ -61,6 +68,8 @@ export const DEFAULT_SETTINGS: Settings = {
   announceNext: true,
   musicMode: 'solo',
   ticking: false,
+  whistleAt: 'phases',
+  whistleOnStart: false,
   vibration: false,
   screenFlash: false,
   paleColors: false,

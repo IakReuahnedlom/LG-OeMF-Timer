@@ -52,6 +52,20 @@ describe('Signale', () => {
   it('pfeift sofort, wenn es keine Vorbereitung gibt', () => {
     const v0 = { ...v, prepareS: 0 };
     const c0 = buildCues(buildPhases('tabata', v0), v0, Infinity, false);
-    expect(c0.find((c) => c.kind === 'phase' && c.atMs === 0)).toBeTruthy();
+    expect(c0.find((c) => c.kind === 'phase' && c.atMs === 0)?.sound).toBe(true);
+  });
+  const whistles = (c: ReturnType<typeof buildCues>) => c.filter((x) => (x.kind === 'phase' && x.sound) || x.kind === 'finish').map((x) => x.atMs);
+  it('pfeift standardmäßig bei jedem Phasenwechsel, nicht beim Druck auf Start', () => {
+    expect(whistles(cues)).toEqual([10_000, 30_000, 40_000, 60_000]);
+  });
+  it('pfeift auf Wunsch nur zu Trainingsbeginn und -ende', () => {
+    expect(whistles(buildCues(phases, v, Infinity, false, { whistleAt: 'workout' }))).toEqual([10_000, 60_000]);
+  });
+  it('pfeift auf Wunsch schon beim Druck auf Start', () => {
+    expect(whistles(buildCues(phases, v, Infinity, false, { whistleOnStart: true }))[0]).toBe(0);
+  });
+  it('sagt Phasen auch an, wenn nicht gepfiffen wird', () => {
+    const c = buildCues(phases, v, Infinity, false, { whistleAt: 'workout' });
+    expect(c.filter((x) => x.kind === 'phase').length).toBe(4);
   });
 });

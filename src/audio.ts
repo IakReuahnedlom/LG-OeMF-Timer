@@ -419,6 +419,36 @@ export function germanVoices(): SpeechSynthesisVoice[] {
   return speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('de'));
 }
 
+function voiceQuality(v: SpeechSynthesisVoice): string {
+  const u = v.voiceURI.toLowerCase();
+  if (u.includes('premium')) return 'Premium';
+  if (u.includes('enhanced')) return 'Erweitert';
+  if (u.includes('siri')) return 'Siri';
+  return '';
+}
+
+/** Deutsche Stimmen für die Auswahl: gleiche Namen bekommen Qualität/Land dazu, echte Doppelte fliegen raus. */
+export function germanVoiceOptions(): [string, string][] {
+  const vs = germanVoices();
+  const count = new Map<string, number>();
+  vs.forEach((v) => count.set(v.name, (count.get(v.name) ?? 0) + 1));
+  const seen = new Set<string>();
+  const out: [string, string][] = [];
+  for (const v of vs) {
+    let label = v.name;
+    if ((count.get(v.name) ?? 0) > 1) {
+      const q = voiceQuality(v);
+      const region = v.lang.replace('_', '-').split('-')[1]?.toUpperCase();
+      const extra = [q, region && region !== 'DE' ? region : ''].filter(Boolean).join(', ');
+      label = extra ? `${v.name} (${extra})` : `${v.name} (Standard)`;
+    }
+    if (seen.has(label)) continue;
+    seen.add(label);
+    out.push([v.voiceURI, label]);
+  }
+  return out.sort((a, b) => a[1].localeCompare(b[1], 'de'));
+}
+
 export function say(text: string, s: Settings) {
   if (!s.voiceEnabled || !('speechSynthesis' in window)) return;
   const u = new SpeechSynthesisUtterance(text);

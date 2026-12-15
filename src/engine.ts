@@ -1,4 +1,4 @@
-import type { Mode, Phase, PhaseKind, TimerValues } from './types';
+import type { Mode, Phase, PhaseKind, TimerValues, WhistleAt } from './types';
 
 export const PHASE_LABEL: Record<PhaseKind, string> = {
   prepare: 'Vorbereitung',
@@ -121,15 +121,23 @@ export type CueKind = 'count' | 'phase' | 'tick' | 'lap' | 'finish';
 
 /** Piepender Countdown in den letzten Sekunden jeder Phase. */
 export const COUNTDOWN_S = 5;
-export interface Cue { id: string; atMs: number; kind: CueKind; phaseIndex: number }
+/** sound: false = nur Ansage/Vibration, kein Signalton */
+export interface Cue { id: string; atMs: number; kind: CueKind; phaseIndex: number; sound?: boolean }
 
-export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, ticking: boolean): Cue[] {
+export interface CueOptions { whistleAt?: WhistleAt; whistleOnStart?: boolean }
+
+export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, ticking: boolean, o: CueOptions = {}): Cue[] {
+  const whistleAt = o.whistleAt ?? 'phases';
+  const firstActive = phases.findIndex((p) => p.kind !== 'prepare');
   const cues: Cue[] = [];
   let acc = 0;
   phases.forEach((p, i) => {
     const start = acc;
-    // Signal bei jedem Phasenwechsel; ganz am Anfang nur, wenn es ohne Vorbereitung direkt losgeht
-    if (i > 0 || p.kind !== 'prepare') cues.push({ id: `p${i}`, atMs: start, kind: 'phase', phaseIndex: i });
+    // Signal, wenn es losgeht (erste Phase nach der Vorbereitung), und je nach Einstellung bei jedem weiteren Wechsel.
+    // Beim Drücken auf Start (Beginn der Vorbereitung) nur, wenn gewünscht. Das Ende kommt als 'fin'.
+    const isPrepStart = i === 0 && p.kind === 'prepare';
+    const sound = isPrepStart ? !!o.whistleOnStart : whistleAt === 'phases' || i === firstActive;
+    cues.push({ id: `p${i}`, atMs: start, kind: 'phase', phaseIndex: i, sound });
     if (p.durationMs === Infinity) {
       const lap = Math.max(1, v.lapS) * 1000;
       for (let t = start + lap, n = 1; t <= untilMs; t += lap, n++) cues.push({ id: `l${n}`, atMs: t, kind: 'lap', phaseIndex: i });

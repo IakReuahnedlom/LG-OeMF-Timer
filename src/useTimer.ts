@@ -37,11 +37,11 @@ export function useTimer(mode: Mode, active: boolean) {
     if (!(running || (finished && run.startedAt != null)) || !active) return;
     const s = getState().settings;
     const t = elapsedMs(run, now);
-    const cues: Cue[] = buildCues(phases, values, t + LOOKAHEAD, s.ticking);
+    const cues: Cue[] = buildCues(phases, values, t + LOOKAHEAD, s.ticking, { whistleAt: s.whistleAt, whistleOnStart: s.whistleOnStart });
     const aNow = audioNow();
     for (const c of cues) {
       if (c.atMs < t - 250 || c.atMs > t + LOOKAHEAD) continue;
-      if (s.soundEnabled && !scheduled.current.has(c.id)) {
+      if (s.soundEnabled && c.sound !== false && !scheduled.current.has(c.id)) {
         scheduled.current.add(c.id);
         const at = aNow + Math.max(0, (c.atMs - t) / 1000);
         playAt(c.kind, at, s, c.kind === 'count' && c.id.endsWith('-1'));

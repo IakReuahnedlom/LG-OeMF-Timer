@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { audioSessionSupported, germanVoices, previewScheme, SCHEMES, say, testCheer, testSound, unlock } from '../audio';
+import { audioSessionSupported, germanVoiceOptions, germanVoices, previewScheme, SCHEMES, say, testCheer, testSound, unlock } from '../audio';
 import { SoundSchemeScreen } from './SoundSchemeScreen';
 import { actions, useStore } from '../store';
 import type { Settings } from '../types';
@@ -78,6 +78,12 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
               onPointerUp={() => previewScheme(s.soundScheme, s)} aria-label="Lautstärke" />
             <span className="vol-icon">🔊</span>
           </div>
+          <Choice label="Pfeife ertönt" disabled={!s.soundEnabled} value={s.whistleAt}
+            hint={s.whistleAt === 'phases' ? 'Bei jedem Wechsel: Aktivität, Pause und am Schluss' : 'Nur wenn es losgeht und am Schluss'}
+            options={[['phases', 'Jede Phase'], ['workout', 'Nur Anfang & Ende']]}
+            onChange={(v) => set({ whistleAt: v as Settings['whistleAt'] })} />
+          <Toggle label="Pfiff beim Drücken auf Start" hint="Schon vor der Vorbereitung pfeifen" value={s.whistleOnStart} disabled={!s.soundEnabled}
+            onChange={(v) => set({ whistleOnStart: v })} />
           <Toggle label="Jubel am Ende" hint="Grölende Menge und „Yeah! Great job!“ nach dem Schlusspfiff" value={s.cheer} disabled={!s.soundEnabled}
             onChange={(v) => { set({ cheer: v }); if (v) testCheer(s); }} />
           <button className={`row setting ${!s.soundEnabled ? 'disabled' : ''}`} disabled={!s.soundEnabled} onClick={() => testCheer(s)}>
@@ -99,7 +105,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           <Toggle label="Stimmassistent" hint="Sagt die Phasen an" value={s.voiceEnabled}
             onChange={(v) => { set({ voiceEnabled: v }); if (v) { unlock({ ...s, voiceEnabled: true }); say('Aktivität', { ...s, voiceEnabled: true }); } }} />
           <Choice label="Stimme" disabled={!s.voiceEnabled || voices.length === 0}
-            value={s.voiceURI ?? ''} options={[['', 'Standard'], ...voices.map((v) => [v.voiceURI, v.name] as [string, string])]}
+            value={s.voiceURI ?? ''} options={[['', 'Standard'], ...germanVoiceOptions()]}
             onChange={(v) => { set({ voiceURI: v || null }); say('Runde eins', { ...s, voiceEnabled: true, voiceURI: v || null }); }} />
           <Toggle label="Runden ansagen" hint="„Runde 3 von 8“ statt nur „Aktivität“" value={s.announceNext} disabled={!s.voiceEnabled} onChange={(v) => set({ announceNext: v })} />
         </Group>
