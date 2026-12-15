@@ -41,7 +41,8 @@ export function unlock(settings: Settings) {
     keepAlive.setAttribute('playsinline', '');
     keepAlive.play().catch(() => { keepAlive = null; });
   }
-  if (c.state !== 'running') c.resume();
+  if (c.state !== 'running') c.resume().catch(() => {});
+  primeClips();
   const o = c.createOscillator();
   const g = c.createGain();
   g.gain.value = 0.0001;
@@ -51,6 +52,7 @@ export function unlock(settings: Settings) {
   if ('speechSynthesis' in window && settings.voiceEnabled) {
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
+    u.onend = resumeCtx;
     speechSynthesis.speak(u);
   }
 }
@@ -407,6 +409,9 @@ export function testSound(s: Settings) {
 
 export function stopAll() {
   clearTimeout(shoutTimer);
+  cueTimers.forEach((t) => clearTimeout(t));
+  cueTimers.clear();
+  Object.values(clips).forEach((els) => els?.forEach((e) => { try { e.pause(); } catch { /* egal */ } }));
   live.forEach((n) => { try { n.stop(); } catch { /* schon beendet */ } });
   live.clear();
   if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -457,6 +462,142 @@ export function say(text: string, s: Settings) {
   if (v) u.voice = v;
   u.volume = Math.min(1, s.volume + 0.2);
   u.rate = 1.05;
+  u.onend = u.onerror = resumeCtx;
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
+}
+
+// ---- Timer-Töne über <audio>-Elemente ----
+// Auf dem iPhone legt die Sprachausgabe Web Audio still, sobald eine Ansage läuft. Deshalb werden die Signale
+// vorab in kleine WAV-Dateien gerechnet und im Timer über <audio>-Elemente abgespielt; die vertragen sich
+// mit der Sprachausgabe. Web Audio bleibt nur als Rückfall, falls etwas davon nicht klappt.
+
+type ClipKey = 'count' | 'countLast' | 'phase' | 'lap' | 'finish' | 'tick';
+const CLIP_KEYS: ClipKey[] = ['count', 'countLast', 'phase', 'lap', 'finish', 'tick'];
+/** Stille am Anfang jeder Datei: Puffer fürs Freischalten per Tipp; beim echten Abspielen wird sie übersprungen */
+const LEAD = 0.3;
+const clips: Partial<Record<ClipKey, HTMLAudioElement[]>> = {};
+const rr: Partial<Record<ClipKey, number>> = {};
+const cueTimers = new Set<number>();
+let wantedSig = '';
+let readySig = '';
+let renderJob = 0;
+
+function resumeCtx() {
+  if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+}
+
+function elements(k: ClipKey): HTMLAudioElement[] {
+  if (!clips[k]) {
+    clips[k] = [0, 1].map(() => {
+      const e = new Audio();
+      e.preload = 'auto';
+      e.setAttribute('playsinline', '');
+      return e;
+    });
+  }
+  return clips[k]!;
+}
+
+function toWav(b: AudioBuffer): Blob {
+  const ch = b.numberOfChannels, n = b.length, sr = b.sampleRate;
+  const data = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const str = (o: number, t: string) => { for (let i = 0; i < t.length; i++) data.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); data.setUint32(4, 36 + n * ch * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, ch, true);
+  data.setUint32(24, sr, true); data.setUint32(28, sr * ch * 2, true); data.setUint16(32, ch * 2, true); data.setUint16(34, 16, true);
+  str(36, 'data'); data.setUint32(40, n * ch * 2, true);
+  const chans = Array.from({ length: ch }, (_, i) => b.getChannelData(i));
+  let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) {
+    const v = Math.max(-1, Math.min(1, chans[c][i]));
+    data.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2;
+  }
+  return new Blob([data], { type: 'audio/wav' });
+}
+
+/** Rechnet einen Klang mit denselben Bausteinen wie live, nur in einen OfflineAudioContext. */
+async function renderClip(fn: (at: number) => void, dur: number, vol: number): Promise<string> {
+  const sr = 44100;
+  const off = new OfflineAudioContext(2, Math.ceil(sr * (LEAD + dur)), sr);
+  const keepC = ctx, keepM = master;
+  ctx = off as unknown as AudioContext;
+  master = off.createGain();
+  master.gain.value = vol;
+  master.connect(off.destination);
+  try { fn(LEAD); } finally { ctx = keepC; master = keepM; }
+  return URL.createObjectURL(toWav(await off.startRendering()));
+}
+
+function clipSig(s: Settings) { return `${s.soundScheme}|${s.cheer ? 1 : 0}|${s.volume.toFixed(2)}`; }
+
+/** Klänge für die aktuellen Einstellungen vorbereiten (ohne Tipp möglich). */
+export async function prepareClips(s: Settings) {
+  const sig = clipSig(s);
+  if (sig === wantedSig || typeof OfflineAudioContext === 'undefined') return;
+  wantedSig = sig;
+  const job = ++renderJob;
+  const sc = SCHEMES[s.soundScheme] ?? SCHEMES.pfeife;
+  const fin = finishLength(s.soundScheme);
+  const defs: Record<ClipKey, [(at: number) => void, number]> = {
+    count: [(at) => countBeep(at, false), 0.25],
+    countLast: [(at) => countBeep(at, true), 0.25],
+    phase: [(at) => playScheme(s.soundScheme, 'phase', at), sc.len + 1.2],
+    lap: [(at) => playScheme(s.soundScheme, 'lap', at), sc.len + 1.2],
+    finish: [(at) => { playScheme(s.soundScheme, 'finish', at); if (s.cheer) cheerAt(at + fin + 0.1); }, fin + 1.2 + (s.cheer ? CHEER_S + 0.2 : 0)],
+    tick: [(at) => tone(at, 1500, 0.025, { type: 'square', gain: 0.08 }), 0.1],
+  };
+  try {
+    const urls = {} as Record<ClipKey, string>;
+    for (const k of CLIP_KEYS) {
+      urls[k] = await renderClip(defs[k][0], defs[k][1], s.volume);
+      if (job !== renderJob) { Object.values(urls).forEach((u) => URL.revokeObjectURL(u)); return; }
+    }
+    for (const k of CLIP_KEYS) for (const e of elements(k)) {
+      const old = e.src;
+      e.src = urls[k];
+      e.load();
+      if (old.startsWith('blob:') && !Object.values(urls).includes(old)) setTimeout(() => URL.revokeObjectURL(old), 2000);
+    }
+    readySig = sig;
+  } catch {
+    wantedSig = '';
+  }
+}
+
+/** Im Tipp aufrufen: jedes Element einmal kurz anspielen, danach darf es ohne Tipp spielen (iOS). */
+function primeClips() {
+  for (const k of CLIP_KEYS) for (const e of elements(k)) {
+    if (!e.src) e.src = SILENT_WAV;
+    try {
+      e.currentTime = 0;
+      const p = e.play();
+      const stop = () => { e.pause(); e.currentTime = 0; };
+      if (p) p.then(stop, () => {}); else stop();
+    } catch { /* nicht schlimm */ }
+  }
+}
+
+/** Timer-Signal in delayS Sekunden abspielen. */
+export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount = false) {
+  const key: ClipKey = sound === 'count' ? (lastCount ? 'countLast' : 'count') : sound;
+  const els = clips[key];
+  const fallback = () => { resumeCtx(); playAt(sound, audioNow() + 0.02, s, lastCount); };
+  if (readySig !== clipSig(s) || !els || !els[0].src.startsWith('blob:')) {
+    resumeCtx();
+    playAt(sound, audioNow() + Math.max(0, delayS), s, lastCount);
+    return;
+  }
+  const fire = () => {
+    cueTimers.delete(t);
+    const i = (rr[key] = ((rr[key] ?? 0) + 1) % els.length);
+    const e = els[i];
+    try {
+      e.currentTime = LEAD - 0.01;
+      const p = e.play();
+      if (p) p.catch(fallback);
+    } catch { fallback(); }
+  };
+  const t = window.setTimeout(fire, Math.max(0, delayS * 1000 - 15));
+  cueTimers.add(t);
 }

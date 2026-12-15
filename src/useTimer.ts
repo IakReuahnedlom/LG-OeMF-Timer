@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildCues, buildPhases, elapsedMs, idleRun, PHASE_LABEL, snapshot, type Cue } from './engine';
-import { audioNow, finishLength, playAt, say, shoutAfter, stopAll, unlock } from './audio';
+import { finishLength, prepareClips, say, scheduleCue, shoutAfter, stopAll, unlock } from './audio';
 import { actions, getState, useStore } from './store';
 import type { Mode } from './types';
 
@@ -31,6 +31,12 @@ export function useTimer(mode: Mode, active: boolean) {
     return () => { cancelAnimationFrame(raf); clearInterval(iv); };
   }, [running, active]);
 
+  // Signale als kleine Audiodateien vorbereiten (kurz verzögert, damit der Lautstärkeregler nicht bei jedem Schritt rechnet)
+  useEffect(() => {
+    const id = setTimeout(() => prepareClips(settings), 400);
+    return () => clearTimeout(id);
+  }, [settings.soundScheme, settings.cheer, settings.volume]);
+
   // Töne vorausplanen, Ansagen auslösen
   const finished = snap.status === 'finished';
   useEffect(() => {
@@ -38,13 +44,11 @@ export function useTimer(mode: Mode, active: boolean) {
     const s = getState().settings;
     const t = elapsedMs(run, now);
     const cues: Cue[] = buildCues(phases, values, t + LOOKAHEAD, s.ticking, { whistleAt: s.whistleAt, whistleOnStart: s.whistleOnStart });
-    const aNow = audioNow();
     for (const c of cues) {
       if (c.atMs < t - 250 || c.atMs > t + LOOKAHEAD) continue;
       if (s.soundEnabled && c.sound !== false && !scheduled.current.has(c.id)) {
         scheduled.current.add(c.id);
-        const at = aNow + Math.max(0, (c.atMs - t) / 1000);
-        playAt(c.kind, at, s, c.kind === 'count' && c.id.endsWith('-1'));
+        scheduleCue(c.kind, (c.atMs - t) / 1000, s, c.kind === 'count' && c.id.endsWith('-1'));
       }
     }
     for (const c of cues) {
