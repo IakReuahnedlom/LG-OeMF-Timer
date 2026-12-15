@@ -165,3 +165,9 @@ input, select { font: inherit; }
 
 .club { margin: 28px auto 0; width: min(70%, 300px); background: #fff; border-radius: 18px; padding: 14px; }
 .club img { width: 100%; display: block; }
+.screen.sounds { z-index: 20; }
+.sound-row { gap: 16px; }
+.sound-row .row-label { font-family: var(--body, inherit); text-transform: none; font-size: 18px; font-weight: 500; }
+.sound-row.on { color: var(--orange); }
+.sound-row.on > svg { color: var(--orange); }
+.list-foot { color: var(--muted); font-size: 14px; padding: 16px 18px 40px; margin: 0; }

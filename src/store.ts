@@ -1,3 +1,4 @@
+import { SCHEMES } from './audio';
 import { useSyncExternalStore } from 'react';
 import { idleRun, type Run } from './engine';
 import { DEFAULT_SETTINGS, type Mode, type Preset, type Settings, type TimerValues } from './types';
@@ -44,6 +45,7 @@ function defaults(): State {
 function migrateSettings(x: Settings): Settings {
   // Version 1.0 kannte 'duck'; das folgte auf dem iPhone dem Stummschalter. Jetzt: immer hörbar.
   if ((x.musicMode as string) !== 'mix' && x.musicMode !== 'solo') x.musicMode = 'solo';
+  if (!(x.soundScheme in SCHEMES)) x.soundScheme = 'pfeife';
   return x;
 }
 

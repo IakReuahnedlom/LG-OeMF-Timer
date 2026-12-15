@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { audioNow, audioSessionSupported, germanVoices, playAt, say, testSound, unlock } from '../audio';
+import { audioSessionSupported, germanVoices, previewScheme, SCHEMES, say, testSound, unlock } from '../audio';
+import { SoundSchemeScreen } from './SoundSchemeScreen';
 import { actions, useStore } from '../store';
 import type { Settings } from '../types';
 
@@ -41,7 +42,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
     return () => speechSynthesis.removeEventListener?.('voiceschanged', upd);
   }, []);
 
-  const preview = (next: Settings) => { unlock(next); playAt('phase', audioNow() + 0.05, next); };
+  const [sounds, setSounds] = useState(false);
 
   const exportData = async () => {
     const blob = new Blob([actions.exportJson()], { type: 'application/json' });
@@ -57,6 +58,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="screen settings">
+      {sounds && <SoundSchemeScreen onClose={() => setSounds(false)} />}
       <header className="bar">
         <span />
         <h2>Einstellungen</h2>
@@ -65,14 +67,15 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
       <div className="scroll">
         <Group title="Ton">
           <Toggle label="Soundeffekt" value={s.soundEnabled} onChange={(v) => set({ soundEnabled: v })} />
-          <Choice label="Soundschema" value={s.soundScheme} disabled={!s.soundEnabled}
-            options={[['pfeife', 'Trillerpfeife'], ['piep', 'Piepton'], ['glocke', 'Glocke']]}
-            onChange={(v) => { set({ soundScheme: v as Settings['soundScheme'] }); preview({ ...s, soundScheme: v as Settings['soundScheme'] }); }} />
+          <button className={`row setting ${!s.soundEnabled ? 'disabled' : ''}`} disabled={!s.soundEnabled} onClick={() => setSounds(true)}>
+            <span className="row-text"><span className="row-label">Soundschema</span></span>
+            <span className="choice-value">{SCHEMES[s.soundScheme]?.label ?? ''} ›</span>
+          </button>
           <div className="row setting volume">
             <span className="vol-icon">🔈</span>
             <input type="range" min={0} max={1} step={0.05} value={s.volume}
               onChange={(e) => set({ volume: +e.target.value })}
-              onPointerUp={() => preview(s)} aria-label="Lautstärke" />
+              onPointerUp={() => previewScheme(s.soundScheme, s)} aria-label="Lautstärke" />
             <span className="vol-icon">🔊</span>
           </div>
           <Toggle label="Tickender Ton" hint="Leises Ticken jede Sekunde" value={s.ticking} onChange={(v) => set({ ticking: v })} />

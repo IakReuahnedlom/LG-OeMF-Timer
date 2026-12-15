@@ -29,7 +29,9 @@ export interface Phase {
   cycle: number;
 }
 
-export type SoundScheme = 'pfeife' | 'piep' | 'glocke';
+export type SoundScheme =
+  | 'pfeife' | 'schiri-lang' | 'schiri-pfiff' | 'sportpfeife' | 'signal'
+  | 'gong' | 'glocke' | 'summer' | 'summer-mech' | 'horn' | 'piep' | 'bleep';
 export type TimeFormat = 'mm:ss' | 'm:ss';
 
 export interface Settings {
