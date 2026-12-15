@@ -1,0 +1,128 @@
+import { useSyncExternalStore } from 'react';
+import { idleRun, type Run } from './engine';
+import { DEFAULT_SETTINGS, type Mode, type Preset, type Settings, type TimerValues } from './types';
+
+const KEY = 'oemf-timer:v1';
+
+export interface State {
+  settings: Settings;
+  presets: Preset[];
+  draft: Record<Mode, TimerValues>;
+  selected: Record<Mode, string | null>;
+  runs: Record<Mode, Run>;
+}
+
+const v = (p: Partial<TimerValues>): TimerValues => ({
+  prepareS: 0, workS: 30, restS: 0, rounds: 1, cycles: 1, cycleRestS: 0, cooldownS: 0, lapS: 10, ...p,
+});
+
+const now = () => new Date().toISOString();
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+
+function defaults(): State {
+  const mk = (mode: Mode, name: string, values: TimerValues): Preset => ({
+    id: uid(), mode, name, ...values, createdAt: now(), updatedAt: now(),
+  });
+  const presets = [
+    mk('tabata', 'Tabata klassisch', v({ prepareS: 10, workS: 20, restS: 10, rounds: 8, cycles: 1 })),
+    mk('tabata', 'Spontan', v({ prepareS: 15, workS: 20, restS: 10, rounds: 24, cycles: 3, cycleRestS: 120 })),
+    mk('tabata', '1 Runde | 5 Inseln | 4 Stationen: 3x 30/15', v({ prepareS: 15, workS: 30, restS: 15, rounds: 20, cycles: 5, cycleRestS: 60 })),
+  ];
+  return {
+    settings: { ...DEFAULT_SETTINGS },
+    presets,
+    draft: {
+      tabata: v({ prepareS: 15, workS: 40, restS: 20, rounds: 8, cycles: 4, cycleRestS: 135 }),
+      rounds: v({ prepareS: 0, workS: 480, restS: 0, rounds: 12 }),
+      stopwatch: v({ prepareS: 5, lapS: 10 }),
+    },
+    selected: { tabata: null, rounds: null, stopwatch: null },
+    runs: { tabata: idleRun(), rounds: idleRun(), stopwatch: idleRun() },
+  };
+}
+
+function load(): State {
+  const d = defaults();
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return d;
+    const s = JSON.parse(raw) as Partial<State>;
+    return {
+      settings: { ...d.settings, ...s.settings },
+      presets: s.presets ?? d.presets,
+      draft: { ...d.draft, ...s.draft },
+      selected: { ...d.selected, ...s.selected },
+      runs: { ...d.runs, ...s.runs },
+    };
+  } catch {
+    return d;
+  }
+}
+
+let state: State = typeof localStorage === 'undefined' ? defaults() : load();
+const listeners = new Set<() => void>();
+
+export function getState() { return state; }
+
+export function setState(fn: (s: State) => State) {
+  state = fn(state);
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* voll oder privat */ }
+  listeners.forEach((l) => l());
+}
+
+export function useStore<T>(sel: (s: State) => T): T {
+  return useSyncExternalStore(
+    (l) => { listeners.add(l); return () => listeners.delete(l); },
+    () => sel(state),
+  );
+}
+
+// ---- Aktionen ----
+
+export const actions = {
+  setRun(mode: Mode, run: Run) {
+    setState((s) => ({ ...s, runs: { ...s.runs, [mode]: run } }));
+  },
+  applyDraft(mode: Mode, values: TimerValues, selectedId: string | null) {
+    setState((s) => ({
+      ...s,
+      draft: { ...s.draft, [mode]: values },
+      selected: { ...s.selected, [mode]: selectedId },
+      runs: { ...s.runs, [mode]: idleRun() },
+      presets: s.presets.map((p) => (p.id === selectedId ? { ...p, ...values, updatedAt: now() } : p)),
+    }));
+  },
+  addPreset(mode: Mode, name: string, values: TimerValues): Preset {
+    const p: Preset = { id: uid(), mode, name: name.trim(), ...values, createdAt: now(), updatedAt: now() };
+    setState((s) => ({ ...s, presets: [...s.presets, p] }));
+    return p;
+  },
+  renamePreset(id: string, name: string) {
+    setState((s) => ({ ...s, presets: s.presets.map((p) => (p.id === id ? { ...p, name: name.trim(), updatedAt: now() } : p)) }));
+  },
+  deletePreset(id: string) {
+    setState((s) => ({
+      ...s,
+      presets: s.presets.filter((p) => p.id !== id),
+      selected: Object.fromEntries(Object.entries(s.selected).map(([m, sid]) => [m, sid === id ? null : sid])) as State['selected'],
+    }));
+  },
+  setSettings(patch: Partial<Settings>) {
+    setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+  },
+  exportJson(): string {
+    const { settings, presets, draft, selected } = state;
+    return JSON.stringify({ app: 'lg-oemf-timer', version: 1, settings, presets, draft, selected }, null, 2);
+  },
+  importJson(text: string) {
+    const d = JSON.parse(text);
+    if (d.app !== 'lg-oemf-timer') throw new Error('Keine Timer-Sicherung');
+    setState((s) => ({
+      ...s,
+      settings: { ...s.settings, ...d.settings },
+      presets: Array.isArray(d.presets) ? d.presets : s.presets,
+      draft: { ...s.draft, ...d.draft },
+      selected: { ...s.selected, ...d.selected },
+    }));
+  },
+};

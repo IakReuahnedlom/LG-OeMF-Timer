@@ -1,0 +1,63 @@
+export type Mode = 'tabata' | 'rounds' | 'stopwatch';
+
+/** Werte eines Timers. Zeiten in Sekunden. */
+export interface TimerValues {
+  prepareS: number;
+  workS: number;
+  restS: number;
+  rounds: number;
+  cycles: number;
+  cycleRestS: number;
+  cooldownS: number;
+  lapS: number;
+}
+
+export interface Preset extends TimerValues {
+  id: string;
+  mode: Mode;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PhaseKind = 'prepare' | 'work' | 'rest' | 'cycleRest' | 'cooldown' | 'lap';
+
+export interface Phase {
+  kind: PhaseKind;
+  durationMs: number; // Infinity für die offene Stoppuhr
+  round: number;
+  cycle: number;
+}
+
+export type SoundScheme = 'pfeife' | 'piep' | 'glocke';
+export type TimeFormat = 'mm:ss' | 'm:ss';
+
+export interface Settings {
+  soundEnabled: boolean;
+  soundScheme: SoundScheme;
+  volume: number;
+  voiceEnabled: boolean;
+  voiceURI: string | null;
+  announceNext: boolean;
+  musicMode: 'mix' | 'duck' | 'solo';
+  ticking: boolean;
+  vibration: boolean;
+  screenFlash: boolean;
+  paleColors: boolean;
+  timeFormat: TimeFormat;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  soundEnabled: true,
+  soundScheme: 'pfeife',
+  volume: 0.7,
+  voiceEnabled: false,
+  voiceURI: null,
+  announceNext: true,
+  musicMode: 'duck',
+  ticking: false,
+  vibration: false,
+  screenFlash: false,
+  paleColors: false,
+  timeFormat: 'mm:ss',
+};
