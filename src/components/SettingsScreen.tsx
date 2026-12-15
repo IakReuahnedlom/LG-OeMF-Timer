@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { audioSessionSupported, germanVoices, previewScheme, SCHEMES, say, testSound, unlock } from '../audio';
+import { audioSessionSupported, germanVoices, previewScheme, SCHEMES, say, testCheer, testSound, unlock } from '../audio';
 import { SoundSchemeScreen } from './SoundSchemeScreen';
 import { actions, useStore } from '../store';
 import type { Settings } from '../types';
@@ -78,6 +78,11 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
               onPointerUp={() => previewScheme(s.soundScheme, s)} aria-label="Lautstärke" />
             <span className="vol-icon">🔊</span>
           </div>
+          <Toggle label="Jubel am Ende" hint="Grölende Menge und „Yeah! Great job!“ nach dem Schlusspfiff" value={s.cheer} disabled={!s.soundEnabled}
+            onChange={(v) => { set({ cheer: v }); if (v) testCheer(s); }} />
+          <button className={`row setting ${!s.soundEnabled ? 'disabled' : ''}`} disabled={!s.soundEnabled} onClick={() => testCheer(s)}>
+            <span className="row-text"><span className="row-label">Jubel anhören</span></span>
+          </button>
           <Toggle label="Tickender Ton" hint="Leises Ticken jede Sekunde" value={s.ticking} onChange={(v) => set({ ticking: v })} />
           <Choice label="Musik nebenbei" hint={audioSessionSupported()
               ? s.musicMode === 'solo' ? 'Töne auch bei Stummschalter. Musik kann kurz pausieren.' : 'Mischt mit Spotify & Co. Stummschalter macht den Timer stumm!'

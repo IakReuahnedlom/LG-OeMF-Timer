@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildCues, buildPhases, elapsedMs, idleRun, PHASE_LABEL, snapshot, type Cue } from './engine';
-import { audioNow, playAt, say, stopAll, unlock } from './audio';
+import { audioNow, finishLength, playAt, say, shoutAfter, stopAll, unlock } from './audio';
 import { actions, getState, useStore } from './store';
 import type { Mode } from './types';
 
@@ -62,7 +62,8 @@ export function useTimer(mode: Mode, active: boolean) {
         say(text, s);
         if (s.vibration && 'vibrate' in navigator) navigator.vibrate(400);
       } else if (c.kind === 'finish') {
-        say('Geschafft. Gut gemacht!', s);
+        if (s.soundEnabled && s.cheer) shoutAfter((finishLength(s.soundScheme) + 0.7) * 1000, s);
+        else say('Geschafft. Gut gemacht!', s);
         if (s.vibration && 'vibrate' in navigator) navigator.vibrate([300, 150, 300, 150, 300]);
       } else if (c.kind === 'lap') {
         if (s.vibration && 'vibrate' in navigator) navigator.vibrate(200);

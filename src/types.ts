@@ -36,6 +36,8 @@ export type TimeFormat = 'mm:ss' | 'm:ss';
 
 export interface Settings {
   soundEnabled: boolean;
+  /** Jubelnde Menge und "Yeah! Great job!" ganz am Ende */
+  cheer: boolean;
   soundScheme: SoundScheme;
   volume: number;
   voiceEnabled: boolean;
@@ -51,6 +53,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   soundEnabled: true,
+  cheer: true,
   soundScheme: 'pfeife',
   volume: 0.7,
   voiceEnabled: false,

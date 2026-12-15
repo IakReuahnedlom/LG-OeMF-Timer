@@ -266,6 +266,119 @@ function playScheme(id: SoundScheme, kind: 'phase' | 'lap' | 'finish', at: numbe
   for (let k = 0; k < 3; k++) sc.sig(at + k * (sc.len + 0.15));
 }
 
+// ---- Jubel am Ende ----
+
+/** Länge des Schluss-Signals in Sekunden, damit der Jubel danach einsetzt */
+export function finishLength(id: SoundScheme): number {
+  const sc = SCHEMES[id] ?? SCHEMES.pfeife;
+  return sc.repeatFinish ? 3 * sc.len + 2 * 0.15 : sc.len;
+}
+
+const CHEER_S = 5;
+
+/** Applaus: viele kurze Klatscher, direkt in einen Puffer gerechnet */
+function applause(at: number, dur: number, dest: AudioNode) {
+  const c = ensure();
+  const sr = c.sampleRate;
+  const len = Math.ceil(sr * dur);
+  const buf = c.createBuffer(2, len, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    const claps = Math.floor(dur * 45);
+    for (let k = 0; k < claps; k++) {
+      const start = Math.floor(Math.random() * (len - sr * 0.03));
+      const n = Math.floor(sr * (0.008 + Math.random() * 0.014));
+      const amp = 0.25 + Math.random() * 0.5;
+      for (let i = 0; i < n; i++) d[start + i] += (Math.random() * 2 - 1) * amp * Math.exp(-i / (n / 4));
+    }
+  }
+  const src = c.createBufferSource(); src.buffer = buf;
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+  src.connect(hp).connect(dest);
+  src.start(at); live.add(src); src.onended = () => live.delete(src);
+}
+
+/** Ein einzelner Rufer: "Wooo!"/"Yeeah!" aus Sägezahn und zwei Formantfiltern */
+function shouter(at: number, dest: AudioNode) {
+  const c = ensure();
+  const f0 = 170 + Math.random() * 260;
+  const dur = 0.7 + Math.random() * 1.6;
+  const o = c.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(f0 * 0.8, at);
+  o.frequency.exponentialRampToValueAtTime(f0 * (1.15 + Math.random() * 0.3), at + 0.18);
+  o.frequency.exponentialRampToValueAtTime(f0 * 0.7, at + dur);
+  const vib = c.createOscillator(); const vg = c.createGain();
+  vib.frequency.value = 5 + Math.random() * 3; vg.gain.value = f0 * 0.03;
+  vib.connect(vg).connect(o.frequency);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(0.05 + Math.random() * 0.05, at + 0.08);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  const pan = c.createStereoPanner(); pan.pan.value = Math.random() * 1.6 - 0.8;
+  const vowel = Math.random() < 0.5 ? [450, 850] : [650, 1700];
+  for (const [i, f] of vowel.entries()) {
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * (0.9 + Math.random() * 0.2); bp.Q.value = 5;
+    const fg = c.createGain(); fg.gain.value = i === 0 ? 1 : 0.6;
+    o.connect(bp).connect(fg).connect(g);
+  }
+  g.connect(pan).connect(dest);
+  for (const n of [o, vib]) { n.start(at); n.stop(at + dur + 0.05); live.add(n); n.onended = () => live.delete(n); }
+}
+
+/** Jubelnde Menge: Grölen, Rufe und Applaus, schwillt an und klingt aus */
+export function cheerAt(at: number, dur = CHEER_S) {
+  const c = ensure();
+  const bus = c.createGain();
+  bus.gain.setValueAtTime(0.0001, at);
+  bus.gain.exponentialRampToValueAtTime(1, at + 0.35);
+  bus.gain.setValueAtTime(1, at + dur * 0.45);
+  bus.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  bus.connect(master!);
+  // Grundrauschen der Menge, langsam wogend
+  const roar = c.createGain(); roar.gain.value = 0.35; roar.connect(bus);
+  noise(at, dur, 700, 0.8, 1, roar);
+  noise(at, dur, 1900, 1.2, 0.45, roar);
+  const lfo = c.createOscillator(); const lg = c.createGain();
+  lfo.frequency.value = 0.9; lg.gain.value = 0.12;
+  lfo.connect(lg).connect(roar.gain);
+  lfo.start(at); lfo.stop(at + dur); live.add(lfo); lfo.onended = () => live.delete(lfo);
+  for (let k = 0; k < 26; k++) shouter(at + Math.random() * dur * 0.55, bus);
+  const clap = c.createGain(); clap.gain.value = 0.55; clap.connect(bus);
+  applause(at + 0.2, dur - 0.2, clap);
+}
+
+let shoutTimer: number | undefined;
+
+function englishVoice(): SpeechSynthesisVoice | undefined {
+  const v = speechSynthesis.getVoices().filter((x) => x.lang.toLowerCase().startsWith('en'));
+  return v.find((x) => x.lang === 'en-US') ?? v[0];
+}
+
+/** "Yeah! Great job!" nach delayMs rufen (unabhängig von der Sprachansage) */
+export function shoutAfter(delayMs: number, s: Settings) {
+  if (!('speechSynthesis' in window)) return;
+  clearTimeout(shoutTimer);
+  shoutTimer = window.setTimeout(() => {
+    const u = new SpeechSynthesisUtterance('Yeah! Great job!');
+    u.lang = 'en-US';
+    const v = englishVoice();
+    if (v) u.voice = v;
+    u.volume = 1; u.rate = 1.05; u.pitch = 1.3;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }, delayMs);
+}
+
+/** Jubel zum Anhören in den Einstellungen */
+export function testCheer(s: Settings) {
+  unlock(s);
+  ensure();
+  master!.gain.value = s.volume;
+  stopAll();
+  cheerAt(audioNow() + 0.05);
+  shoutAfter(600, s);
+}
+
 /** Vorhören eines Schemas (aus einem Tipp heraus) */
 export function previewScheme(id: SoundScheme, s: Settings) {
   unlock(s);
@@ -281,6 +394,7 @@ export function playAt(sound: Sound, at: number, s: Settings, lastCount = false)
   if (sound === 'tick') return tone(at, 1500, 0.025, { type: 'square', gain: 0.08 });
   if (sound === 'count') return countBeep(at, lastCount);
   playScheme(s.soundScheme, sound, at);
+  if (sound === 'finish' && s.cheer) cheerAt(at + finishLength(s.soundScheme) + 0.1);
 }
 
 /** Probeton für die Einstellungen: kurzer Countdown, dann Signal. */
@@ -292,6 +406,7 @@ export function testSound(s: Settings) {
 }
 
 export function stopAll() {
+  clearTimeout(shoutTimer);
   live.forEach((n) => { try { n.stop(); } catch { /* schon beendet */ } });
   live.clear();
   if ('speechSynthesis' in window) speechSynthesis.cancel();
