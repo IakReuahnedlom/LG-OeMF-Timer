@@ -118,6 +118,9 @@ export function snapshot(mode: Mode, v: TimerValues, phases: Phase[], run: Run, 
 
 /** Zeitpunkte (ms seit Start, ohne Pausen) aller Ereignisse, für Töne und Ansagen. */
 export type CueKind = 'count' | 'phase' | 'tick' | 'lap' | 'finish';
+
+/** Piepender Countdown in den letzten Sekunden jeder Phase. */
+export const COUNTDOWN_S = 5;
 export interface Cue { id: string; atMs: number; kind: CueKind; phaseIndex: number }
 
 export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, ticking: boolean): Cue[] {
@@ -125,7 +128,8 @@ export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, tick
   let acc = 0;
   phases.forEach((p, i) => {
     const start = acc;
-    if (i > 0) cues.push({ id: `p${i}`, atMs: start, kind: 'phase', phaseIndex: i });
+    // Signal bei jedem Phasenwechsel; ganz am Anfang nur, wenn es ohne Vorbereitung direkt losgeht
+    if (i > 0 || p.kind !== 'prepare') cues.push({ id: `p${i}`, atMs: start, kind: 'phase', phaseIndex: i });
     if (p.durationMs === Infinity) {
       const lap = Math.max(1, v.lapS) * 1000;
       for (let t = start + lap, n = 1; t <= untilMs; t += lap, n++) cues.push({ id: `l${n}`, atMs: t, kind: 'lap', phaseIndex: i });
@@ -134,8 +138,8 @@ export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, tick
     }
     const end = start + p.durationMs;
     const secs = p.durationMs / 1000;
-    for (let k = 3; k >= 1; k--) if (secs > k) cues.push({ id: `c${i}-${k}`, atMs: end - k * 1000, kind: 'count', phaseIndex: i });
-    if (ticking) for (let t = start + 1000; t < end - 3000; t += 1000) cues.push({ id: `t${t}`, atMs: t, kind: 'tick', phaseIndex: i });
+    for (let k = COUNTDOWN_S; k >= 1; k--) if (secs > k) cues.push({ id: `c${i}-${k}`, atMs: end - k * 1000, kind: 'count', phaseIndex: i });
+    if (ticking) for (let t = start + 1000; t < end - COUNTDOWN_S * 1000; t += 1000) cues.push({ id: `t${t}`, atMs: t, kind: 'tick', phaseIndex: i });
     acc = end;
   });
   if (phases.length && phases[phases.length - 1].durationMs !== Infinity) cues.push({ id: 'fin', atMs: acc, kind: 'finish', phaseIndex: -1 });

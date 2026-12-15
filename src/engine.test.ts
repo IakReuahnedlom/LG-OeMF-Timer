@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPhases, idleRun, snapshot, totalSeconds } from './engine';
+import { buildCues, buildPhases, idleRun, snapshot, totalSeconds } from './engine';
 
 const base = { prepareS: 15, workS: 40, restS: 20, rounds: 8, cycles: 4, cycleRestS: 135, cooldownS: 0, lapS: 10 };
 
@@ -32,5 +32,26 @@ describe('Phasen', () => {
     const phases = buildPhases('tabata', base);
     const s = snapshot('tabata', base, phases, { ...idleRun(), startedAt: 0 }, 3_000_000);
     expect(s.status).toBe('finished');
+  });
+});
+
+describe('Signale', () => {
+  const v = { ...base, prepareS: 10, workS: 20, restS: 10, rounds: 2, cycles: 1, cycleRestS: 0 };
+  const phases = buildPhases('tabata', v);
+  const cues = buildCues(phases, v, Infinity, false);
+  it('piept in den letzten 5 Sekunden jeder Phase', () => {
+    const workEnd = 30_000; // 10 s Vorbereitung + 20 s Aktivität
+    const counts = cues.filter((c) => c.kind === 'count' && c.atMs < workEnd && c.atMs >= 25_000).map((c) => c.atMs);
+    expect(counts).toEqual([25_000, 26_000, 27_000, 28_000, 29_000]);
+  });
+  it('pfeift beim Start der Aktivität und am Ende', () => {
+    expect(cues.find((c) => c.kind === 'phase' && c.atMs === 10_000)).toBeTruthy();
+    expect(cues.at(-1)?.kind).toBe('finish');
+    expect(cues.at(-1)?.atMs).toBe(10_000 + 20_000 + 10_000 + 20_000);
+  });
+  it('pfeift sofort, wenn es keine Vorbereitung gibt', () => {
+    const v0 = { ...v, prepareS: 0 };
+    const c0 = buildCues(buildPhases('tabata', v0), v0, Infinity, false);
+    expect(c0.find((c) => c.kind === 'phase' && c.atMs === 0)).toBeTruthy();
   });
 });

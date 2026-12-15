@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { audioNow, audioSessionSupported, germanVoices, playAt, say, unlock } from '../audio';
+import { audioNow, audioSessionSupported, germanVoices, playAt, say, testSound, unlock } from '../audio';
 import { actions, useStore } from '../store';
 import type { Settings } from '../types';
 
@@ -66,7 +66,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         <Group title="Ton">
           <Toggle label="Soundeffekt" value={s.soundEnabled} onChange={(v) => set({ soundEnabled: v })} />
           <Choice label="Soundschema" value={s.soundScheme} disabled={!s.soundEnabled}
-            options={[['pfeife', 'Schiedsrichterpfeife'], ['piep', 'Piepton'], ['glocke', 'Glocke']]}
+            options={[['pfeife', 'Trillerpfeife'], ['piep', 'Piepton'], ['glocke', 'Glocke']]}
             onChange={(v) => { set({ soundScheme: v as Settings['soundScheme'] }); preview({ ...s, soundScheme: v as Settings['soundScheme'] }); }} />
           <div className="row setting volume">
             <span className="vol-icon">🔈</span>
@@ -76,10 +76,15 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
             <span className="vol-icon">🔊</span>
           </div>
           <Toggle label="Tickender Ton" hint="Leises Ticken jede Sekunde" value={s.ticking} onChange={(v) => set({ ticking: v })} />
-          <Choice label="Musik nebenbei" hint={audioSessionSupported() ? 'Wie der Timer mit Spotify & Co. umgeht' : 'Wird von diesem Browser nicht unterstützt'}
+          <Choice label="Musik nebenbei" hint={audioSessionSupported()
+              ? s.musicMode === 'solo' ? 'Töne auch bei Stummschalter. Musik kann kurz pausieren.' : 'Mischt mit Spotify & Co. Stummschalter macht den Timer stumm!'
+              : 'Töne auch bei Stummschalter'}
             value={s.musicMode} disabled={!audioSessionSupported()}
-            options={[['duck', 'Kurz leiser'], ['mix', 'Mischen'], ['solo', 'Nur Timer']]}
+            options={[['solo', 'Immer hörbar'], ['mix', 'Mit Musik mischen']]}
             onChange={(v) => set({ musicMode: v as Settings['musicMode'] })} />
+          <button className="row setting" onClick={() => testSound(s)}>
+            <span className="row-text"><span className="row-label">Ton testen</span><span className="row-hint">Countdown-Piepen und Signal abspielen</span></span>
+          </button>
         </Group>
 
         <Group title="Stimme">

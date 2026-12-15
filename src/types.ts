@@ -39,7 +39,7 @@ export interface Settings {
   voiceEnabled: boolean;
   voiceURI: string | null;
   announceNext: boolean;
-  musicMode: 'mix' | 'duck' | 'solo';
+  musicMode: 'mix' | 'solo';
   ticking: boolean;
   vibration: boolean;
   screenFlash: boolean;
@@ -54,7 +54,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceEnabled: false,
   voiceURI: null,
   announceNext: true,
-  musicMode: 'duck',
+  musicMode: 'solo',
   ticking: false,
   vibration: false,
   screenFlash: false,

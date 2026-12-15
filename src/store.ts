@@ -41,6 +41,12 @@ function defaults(): State {
   };
 }
 
+function migrateSettings(x: Settings): Settings {
+  // Version 1.0 kannte 'duck'; das folgte auf dem iPhone dem Stummschalter. Jetzt: immer hörbar.
+  if ((x.musicMode as string) !== 'mix' && x.musicMode !== 'solo') x.musicMode = 'solo';
+  return x;
+}
+
 function load(): State {
   const d = defaults();
   try {
@@ -48,7 +54,7 @@ function load(): State {
     if (!raw) return d;
     const s = JSON.parse(raw) as Partial<State>;
     return {
-      settings: { ...d.settings, ...s.settings },
+      settings: migrateSettings({ ...d.settings, ...s.settings }),
       presets: s.presets ?? d.presets,
       draft: { ...d.draft, ...s.draft },
       selected: { ...d.selected, ...s.selected },

@@ -44,7 +44,7 @@ export function useTimer(mode: Mode, active: boolean) {
       if (s.soundEnabled && !scheduled.current.has(c.id)) {
         scheduled.current.add(c.id);
         const at = aNow + Math.max(0, (c.atMs - t) / 1000);
-        playAt(c.kind === 'count' ? 'count' : c.kind, at, s);
+        playAt(c.kind, at, s, c.kind === 'count' && c.id.endsWith('-1'));
       }
     }
     for (const c of cues) {
