@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { audioLog, audioSessionSupported, germanVoiceOptions, germanVoices, previewScheme, SCHEMES, say, testCheer, testSound, unlock } from '../audio';
 import { SoundSchemeScreen } from './SoundSchemeScreen';
+import { SoundDiagnosis } from './SoundDiagnosis';
 import { actions, useStore } from '../store';
 import type { Settings } from '../types';
 
@@ -43,6 +44,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   }, []);
 
   const [sounds, setSounds] = useState(false);
+  const [diag, setDiag] = useState(false);
 
   const exportData = async () => {
     const blob = new Blob([actions.exportJson()], { type: 'application/json' });
@@ -59,6 +61,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   return (
     <div className="screen settings">
       {sounds && <SoundSchemeScreen onClose={() => setSounds(false)} />}
+      {diag && <SoundDiagnosis onClose={() => setDiag(false)} />}
       <header className="bar">
         <span />
         <h2>Einstellungen</h2>
@@ -96,6 +99,9 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
             value={s.musicMode} disabled={!audioSessionSupported()}
             options={[['solo', 'Immer hörbar'], ['mix', 'Mit Musik mischen']]}
             onChange={(v) => set({ musicMode: v as Settings['musicMode'] })} />
+          <button className="row setting" onClick={() => setDiag(true)}>
+            <span className="row-text"><span className="row-label">Ton-Test</span><span className="row-hint">Zur Fehlersuche: 7 kurze Tests, dann Screenshot schicken</span></span>
+          </button>
           <button className="row setting" onClick={() => alert(audioLog.length ? audioLog.join('\n') : 'Noch keine Einträge. Erst ein Training laufen lassen.')}>
             <span className="row-text"><span className="row-label">Ton-Protokoll</span><span className="row-hint">Zur Fehlersuche: zeigt, welche Töne blockiert wurden</span></span>
           </button>
