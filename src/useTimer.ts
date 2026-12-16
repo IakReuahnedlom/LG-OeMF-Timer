@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildCues, buildPhases, elapsedMs, idleRun, PHASE_LABEL, snapshot, type Cue } from './engine';
-import { finishLength, prepareClips, say, scheduleCue, shoutAfter, stopAll, unlock } from './audio';
+import { finishLength, signalLength, prepareClips, say, scheduleCue, shoutAfter, stopAll, unlock } from './audio';
 import { actions, getState, useStore } from './store';
 import type { Mode } from './types';
 
@@ -43,12 +43,15 @@ export function useTimer(mode: Mode, active: boolean) {
     if (!(running || (finished && run.startedAt != null)) || !active) return;
     const s = getState().settings;
     const t = elapsedMs(run, now);
-    const cues: Cue[] = buildCues(phases, values, t + LOOKAHEAD, s.ticking, { whistleAt: s.whistleAt, whistleOnStart: s.whistleOnStart });
+    const cues: Cue[] = buildCues(phases, values, t + LOOKAHEAD, s.ticking, { whistleAt: s.whistleAt, whistleOnStart: s.whistleOnStart, voiceClips: s.voiceClips });
     for (const c of cues) {
       if (c.atMs < t - 250 || c.atMs > t + LOOKAHEAD) continue;
       if (s.soundEnabled && c.sound !== false && !scheduled.current.has(c.id)) {
         scheduled.current.add(c.id);
-        scheduleCue(c.kind, (c.atMs - t) / 1000, s, c.kind === 'count' && c.id.endsWith('-1'));
+        // Die Start-Ansage kommt nach dem Pfiff, nicht gleichzeitig
+        const whistled = c.kind === 'go' && cues.some((x) => x.kind === 'phase' && x.phaseIndex === c.phaseIndex && x.sound);
+        const delay = (c.atMs - t) / 1000 + (whistled ? signalLength(s.soundScheme) + 0.15 : 0);
+        scheduleCue(c.kind, delay, s, c.kind === 'count' && c.id.endsWith('-1'));
       }
     }
     for (const c of cues) {
@@ -63,7 +66,9 @@ export function useTimer(mode: Mode, active: boolean) {
           if (mode === 'tabata' && values.cycles > 1 && p.round === 1) text = `Zirkel ${p.cycle}. ` + text;
         }
         if (p.kind === 'lap') text = 'Los';
-        say(text, s);
+        // Zu Beginn spielt die aufgenommene Ansage statt der Computerstimme
+        const goClip = s.voiceClips && s.soundEnabled && cues.some((x) => x.kind === 'go' && x.phaseIndex === c.phaseIndex);
+        if (!goClip) say(text, s);
         if (s.vibration && 'vibrate' in navigator) navigator.vibrate(400);
       } else if (c.kind === 'finish') {
         if (s.soundEnabled && s.cheer) shoutAfter((finishLength(s.soundScheme) + 0.7) * 1000, s);
@@ -116,7 +121,8 @@ export function useTimer(mode: Mode, active: boolean) {
       spoken.current.add('p0');
       actions.setRun(mode, { startedAt: t, pausedAt: null, pausedTotal: 0 });
       const first = phases[0];
-      if (first) say(first.kind === 'work' && settings.announceNext ? `Runde 1 von ${values.rounds}` : PHASE_LABEL[first.kind] === 'Zeit' ? 'Los' : PHASE_LABEL[first.kind], getState().settings);
+      const st = getState().settings;
+      if (first && !(first.kind !== 'prepare' && st.voiceClips && st.soundEnabled)) say(first.kind === 'work' && settings.announceNext ? `Runde 1 von ${values.rounds}` : PHASE_LABEL[first.kind] === 'Zeit' ? 'Los' : PHASE_LABEL[first.kind], getState().settings);
     } else if (snap.status === 'paused') {
       scheduled.current.clear();
       actions.setRun(mode, { ...run, pausedAt: null, pausedTotal: run.pausedTotal + (t - (run.pausedAt ?? t)) });

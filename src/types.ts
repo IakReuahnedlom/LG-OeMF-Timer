@@ -52,6 +52,8 @@ export interface Settings {
   whistleAt: WhistleAt;
   /** Auch schon beim Drücken auf Start pfeifen (vor der Vorbereitung) */
   whistleOnStart: boolean;
+  /** Aufgenommene Ansagen des Vereins abspielen */
+  voiceClips: boolean;
   vibration: boolean;
   screenFlash: boolean;
   paleColors: boolean;
@@ -70,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ticking: false,
   whistleAt: 'phases',
   whistleOnStart: false,
+  voiceClips: true,
   vibration: false,
   screenFlash: false,
   paleColors: false,

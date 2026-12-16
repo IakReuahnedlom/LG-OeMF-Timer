@@ -107,6 +107,8 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           <Choice label="Stimme" disabled={!s.voiceEnabled || voices.length === 0}
             value={s.voiceURI ?? ''} options={[['', 'Standard'], ...germanVoiceOptions()]}
             onChange={(v) => { set({ voiceURI: v || null }); say('Runde eins', { ...s, voiceEnabled: true, voiceURI: v || null }); }} />
+          <Toggle label="Vereins-Ansagen" hint="Eure Aufnahmen: Ansage zum Start und „Noch 20 / 10 Sekunden“" value={s.voiceClips} disabled={!s.soundEnabled}
+            onChange={(v) => set({ voiceClips: v })} />
           <Toggle label="Runden ansagen" hint="„Runde 3 von 8“ statt nur „Aktivität“" value={s.announceNext} disabled={!s.voiceEnabled} onChange={(v) => set({ announceNext: v })} />
         </Group>
 

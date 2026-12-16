@@ -1,6 +1,6 @@
 import type { Settings, SoundScheme } from './types';
 
-type Sound = 'count' | 'phase' | 'finish' | 'tick' | 'lap';
+type Sound = 'count' | 'phase' | 'finish' | 'tick' | 'lap' | 'say20' | 'say10' | 'go';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -270,6 +270,9 @@ function playScheme(id: SoundScheme, kind: 'phase' | 'lap' | 'finish', at: numbe
 
 // ---- Jubel am Ende ----
 
+/** Länge des Phasen-Signals in Sekunden (damit eine Ansage erst danach kommt) */
+export function signalLength(id: SoundScheme): number { return (SCHEMES[id] ?? SCHEMES.pfeife).len; }
+
 /** Länge des Schluss-Signals in Sekunden, damit der Jubel danach einsetzt */
 export function finishLength(id: SoundScheme): number {
   const sc = SCHEMES[id] ?? SCHEMES.pfeife;
@@ -395,6 +398,7 @@ export function playAt(sound: Sound, at: number, s: Settings, lastCount = false)
   master!.gain.value = s.volume;
   if (sound === 'tick') return tone(at, 1500, 0.025, { type: 'square', gain: 0.08 });
   if (sound === 'count') return countBeep(at, lastCount);
+  if (sound === 'say20' || sound === 'say10' || sound === 'go') return;
   playScheme(s.soundScheme, sound, at);
   if (sound === 'finish' && s.cheer) cheerAt(at + finishLength(s.soundScheme) + 0.1);
 }
@@ -472,8 +476,13 @@ export function say(text: string, s: Settings) {
 // vorab in kleine WAV-Dateien gerechnet und im Timer über <audio>-Elemente abgespielt; die vertragen sich
 // mit der Sprachausgabe. Web Audio bleibt nur als Rückfall, falls etwas davon nicht klappt.
 
-type ClipKey = 'count' | 'countLast' | 'phase' | 'lap' | 'finish' | 'tick';
-const CLIP_KEYS: ClipKey[] = ['count', 'countLast', 'phase', 'lap', 'finish', 'tick'];
+type ClipKey = 'count' | 'countLast' | 'phase' | 'lap' | 'finish' | 'tick' | VoiceKey;
+type VoiceKey = 'say20' | 'say10' | 'go';
+const CLIP_KEYS: Exclude<ClipKey, VoiceKey>[] = ['count', 'countLast', 'phase', 'lap', 'finish', 'tick'];
+/** Aufgenommene Ansagen (public/sounds), ebenfalls mit LEAD Sekunden Stille vorn */
+const VOICE_FILES: Record<VoiceKey, string> = { say20: 'noch-20.mp3', say10: 'noch-10.mp3', go: 'los.mp3' };
+const VOICE_KEYS = Object.keys(VOICE_FILES) as VoiceKey[];
+const isVoice = (k: ClipKey): k is VoiceKey => k in VOICE_FILES;
 /** Stille am Anfang jeder Datei: Puffer fürs Freischalten per Tipp; beim echten Abspielen wird sie übersprungen */
 const LEAD = 0.3;
 const clips: Partial<Record<ClipKey, HTMLAudioElement[]>> = {};
@@ -493,6 +502,7 @@ function elements(k: ClipKey): HTMLAudioElement[] {
       const e = new Audio();
       e.preload = 'auto';
       e.setAttribute('playsinline', '');
+      if (isVoice(k)) e.src = `${import.meta.env.BASE_URL}sounds/${VOICE_FILES[k]}`;
       return e;
     });
   }
@@ -539,7 +549,7 @@ export async function prepareClips(s: Settings) {
   const job = ++renderJob;
   const sc = SCHEMES[s.soundScheme] ?? SCHEMES.pfeife;
   const fin = finishLength(s.soundScheme);
-  const defs: Record<ClipKey, [(at: number) => void, number]> = {
+  const defs: Record<Exclude<ClipKey, VoiceKey>, [(at: number) => void, number]> = {
     count: [(at) => countBeep(at, false), 0.25],
     countLast: [(at) => countBeep(at, true), 0.25],
     phase: [(at) => playScheme(s.soundScheme, 'phase', at), sc.len + 1.2],
@@ -548,7 +558,7 @@ export async function prepareClips(s: Settings) {
     tick: [(at) => tone(at, 1500, 0.025, { type: 'square', gain: 0.08 }), 0.1],
   };
   try {
-    const urls = {} as Record<ClipKey, string>;
+    const urls = {} as Record<Exclude<ClipKey, VoiceKey>, string>;
     for (const k of CLIP_KEYS) {
       urls[k] = await renderClip(defs[k][0], defs[k][1], s.volume);
       if (job !== renderJob) { Object.values(urls).forEach((u) => URL.revokeObjectURL(u)); return; }
@@ -567,7 +577,7 @@ export async function prepareClips(s: Settings) {
 
 /** Im Tipp aufrufen: jedes Element einmal kurz anspielen, danach darf es ohne Tipp spielen (iOS). */
 function primeClips() {
-  for (const k of CLIP_KEYS) for (const e of elements(k)) {
+  for (const k of [...CLIP_KEYS, ...VOICE_KEYS]) for (const e of elements(k)) {
     if (!e.src) e.src = SILENT_WAV;
     try {
       e.currentTime = 0;
@@ -581,23 +591,25 @@ function primeClips() {
 /** Timer-Signal in delayS Sekunden abspielen. */
 export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount = false) {
   const key: ClipKey = sound === 'count' ? (lastCount ? 'countLast' : 'count') : sound;
-  const els = clips[key];
-  const fallback = () => { resumeCtx(); playAt(sound, audioNow() + 0.02, s, lastCount); };
-  if (readySig !== clipSig(s) || !els || !els[0].src.startsWith('blob:')) {
+  const voice = isVoice(key);
+  const els = voice ? elements(key) : clips[key];
+  const fallback = () => { if (!voice) { resumeCtx(); playAt(sound, audioNow() + 0.02, s, lastCount); } };
+  if (!voice && (readySig !== clipSig(s) || !els || !els[0].src.startsWith('blob:'))) {
     resumeCtx();
     playAt(sound, audioNow() + Math.max(0, delayS), s, lastCount);
     return;
   }
   const fire = () => {
     cueTimers.delete(t);
-    const i = (rr[key] = ((rr[key] ?? 0) + 1) % els.length);
-    const e = els[i];
+    const i = (rr[key] = ((rr[key] ?? 0) + 1) % els!.length);
+    const e = els![i];
     try {
-      e.currentTime = LEAD - 0.01;
+      // Aufnahmen: von vorn, dafür früher gestartet (siehe unten); erzeugte Klänge: Stille überspringen
+      e.currentTime = voice ? 0 : LEAD - 0.01;
       const p = e.play();
       if (p) p.catch(fallback);
     } catch { fallback(); }
   };
-  const t = window.setTimeout(fire, Math.max(0, delayS * 1000 - 15));
+  const t = window.setTimeout(fire, Math.max(0, delayS * 1000 - 15 - (voice ? LEAD * 1000 : 0)));
   cueTimers.add(t);
 }

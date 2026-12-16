@@ -117,14 +117,19 @@ export function snapshot(mode: Mode, v: TimerValues, phases: Phase[], run: Run, 
 }
 
 /** Zeitpunkte (ms seit Start, ohne Pausen) aller Ereignisse, für Töne und Ansagen. */
-export type CueKind = 'count' | 'phase' | 'tick' | 'lap' | 'finish';
+export type CueKind = 'count' | 'phase' | 'tick' | 'lap' | 'finish' | 'say20' | 'say10' | 'go';
 
 /** Piepender Countdown in den letzten Sekunden jeder Phase. */
 export const COUNTDOWN_S = 5;
 /** sound: false = nur Ansage/Vibration, kein Signalton */
 export interface Cue { id: string; atMs: number; kind: CueKind; phaseIndex: number; sound?: boolean }
 
-export interface CueOptions { whistleAt?: WhistleAt; whistleOnStart?: boolean }
+/** voiceClips: aufgenommene Ansagen („Los“-Ansage zu Beginn, „Noch 20/10 Sekunden“) */
+export interface CueOptions { whistleAt?: WhistleAt; whistleOnStart?: boolean; voiceClips?: boolean }
+
+/** Restzeit-Ansagen nur, wenn die Phase deutlich länger ist, sonst kämen sie gleich am Anfang */
+export const REMAINING_MARKS: [number, 'say20' | 'say10'][] = [[20, 'say20'], [10, 'say10']];
+const REMAINING_MIN_EXTRA_S = 3;
 
 export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, ticking: boolean, o: CueOptions = {}): Cue[] {
   const whistleAt = o.whistleAt ?? 'phases';
@@ -138,6 +143,7 @@ export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, tick
     const isPrepStart = i === 0 && p.kind === 'prepare';
     const sound = isPrepStart ? !!o.whistleOnStart : whistleAt === 'phases' || i === firstActive;
     cues.push({ id: `p${i}`, atMs: start, kind: 'phase', phaseIndex: i, sound });
+    if (o.voiceClips && i === firstActive) cues.push({ id: 'go', atMs: start, kind: 'go', phaseIndex: i });
     if (p.durationMs === Infinity) {
       const lap = Math.max(1, v.lapS) * 1000;
       for (let t = start + lap, n = 1; t <= untilMs; t += lap, n++) cues.push({ id: `l${n}`, atMs: t, kind: 'lap', phaseIndex: i });
@@ -146,6 +152,7 @@ export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, tick
     }
     const end = start + p.durationMs;
     const secs = p.durationMs / 1000;
+    if (o.voiceClips) for (const [m, kind] of REMAINING_MARKS) if (secs >= m + REMAINING_MIN_EXTRA_S) cues.push({ id: `${kind}-${i}`, atMs: end - m * 1000, kind, phaseIndex: i });
     for (let k = COUNTDOWN_S; k >= 1; k--) if (secs > k) cues.push({ id: `c${i}-${k}`, atMs: end - k * 1000, kind: 'count', phaseIndex: i });
     if (ticking) for (let t = start + 1000; t < end - COUNTDOWN_S * 1000; t += 1000) cues.push({ id: `t${t}`, atMs: t, kind: 'tick', phaseIndex: i });
     acc = end;

@@ -68,4 +68,15 @@ describe('Signale', () => {
     const c = buildCues(phases, v, Infinity, false, { whistleAt: 'workout' });
     expect(c.filter((x) => x.kind === 'phase').length).toBe(4);
   });
+  it('sagt mit Vereins-Ansagen „Los“ und die Restzeit an', () => {
+    const vr = { ...v, workS: 40 };
+    const c = buildCues(buildPhases('tabata', vr), vr, Infinity, false, { voiceClips: true });
+    expect(c.find((x) => x.kind === 'go')?.atMs).toBe(10_000);
+    expect(c.filter((x) => x.kind === 'say20').map((x) => x.atMs)).toEqual([30_000, 80_000]);
+    expect(c.filter((x) => x.kind === 'say10').map((x) => x.atMs)).toEqual([40_000, 90_000]);
+    expect(c.filter((x) => x.kind === 'say10' || x.kind === 'say20' || x.kind === 'go').length).toBe(5);
+  });
+  it('ohne Vereins-Ansagen keine Aufnahmen', () => {
+    expect(cues.some((x) => x.kind === 'go' || x.kind === 'say20' || x.kind === 'say10')).toBe(false);
+  });
 });
