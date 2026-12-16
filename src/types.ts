@@ -68,7 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceEnabled: false,
   voiceURI: null,
   announceNext: true,
-  musicMode: 'solo',
+  musicMode: 'mix',
   ticking: false,
   whistleAt: 'phases',
   whistleOnStart: false,

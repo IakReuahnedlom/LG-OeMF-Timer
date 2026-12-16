@@ -13,6 +13,8 @@ export interface State {
   runs: Record<Mode, Run>;
   /** Die früher mitgelieferten Beispiel-Trainings wurden einmalig entfernt */
   seedsRemoved?: boolean;
+  /** Einmalig auf „Mit Musik mischen“ umgestellt, damit Spotify weiterläuft */
+  musicMixSet?: boolean;
 }
 
 const v = (p: Partial<TimerValues>): TimerValues => ({
@@ -27,6 +29,7 @@ function defaults(): State {
     settings: { ...DEFAULT_SETTINGS },
     presets: [],
     seedsRemoved: true,
+    musicMixSet: true,
     draft: {
       tabata: v({ prepareS: 15, workS: 40, restS: 20, rounds: 8, cycles: 4, cycleRestS: 135 }),
       rounds: v({ prepareS: 0, workS: 480, restS: 0, rounds: 12 }),
@@ -39,7 +42,7 @@ function defaults(): State {
 
 function migrateSettings(x: Settings): Settings {
   // Version 1.0 kannte 'duck'; das folgte auf dem iPhone dem Stummschalter. Jetzt: immer hörbar.
-  if ((x.musicMode as string) !== 'mix' && x.musicMode !== 'solo') x.musicMode = 'solo';
+  if ((x.musicMode as string) !== 'mix' && x.musicMode !== 'solo') x.musicMode = 'mix';
   if (!(x.soundScheme in SCHEMES)) x.soundScheme = 'pfeife';
   // Computerstimme (iPhone-Stimmen) ist vorerst ausgebaut; nur die eigenen Aufnahmen sprechen
   x.voiceEnabled = false;
@@ -62,9 +65,13 @@ function load(): State {
       presets = presets.filter((p) => !gone.has(p.id));
       selected = Object.fromEntries(Object.entries(selected).map(([m, id]) => [m, id && gone.has(id) ? null : id])) as State['selected'];
     }
+    const settings = migrateSettings({ ...d.settings, ...s.settings });
+    // Früher war „Immer hörbar“ voreingestellt, das hält Spotify an. Einmalig auf Mischen stellen.
+    if (!s.musicMixSet) settings.musicMode = 'mix';
     return {
       seedsRemoved: true,
-      settings: migrateSettings({ ...d.settings, ...s.settings }),
+      musicMixSet: true,
+      settings,
       presets,
       draft: { ...d.draft, ...s.draft },
       selected,

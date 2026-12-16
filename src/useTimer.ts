@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { VOICE_CUES, buildCues, buildPhases, elapsedMs, idleRun, PHASE_LABEL, snapshot, type Cue } from './engine';
-import { finishLength, signalLength, prepareClips, say, scheduleCue, stopAll, unlock } from './audio';
+import { applyAudioSession, finishLength, signalLength, prepareClips, say, scheduleCue, stopAll, unlock } from './audio';
 import { actions, getState, useStore } from './store';
 import type { Mode } from './types';
 
@@ -32,6 +32,9 @@ export function useTimer(mode: Mode, active: boolean) {
   }, [running, active]);
 
   // Signale als kleine Audiodateien vorbereiten (kurz verzögert, damit der Lautstärkeregler nicht bei jedem Schritt rechnet)
+  // Audio-Sitzung gleich beim Öffnen festlegen: im Mischen-Modus stört die App laufende Musik nie
+  useEffect(() => { if (settings.musicMode === 'mix') applyAudioSession('mix'); }, [settings.musicMode]);
+
   useEffect(() => {
     const id = setTimeout(() => prepareClips(settings), 400);
     return () => clearTimeout(id);

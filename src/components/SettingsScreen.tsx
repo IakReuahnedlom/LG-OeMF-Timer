@@ -94,10 +94,10 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           </button>
           <Toggle label="Tickender Ton" hint="Leises Ticken jede Sekunde" value={s.ticking} onChange={(v) => set({ ticking: v })} />
           <Choice label="Musik nebenbei" hint={audioSessionSupported()
-              ? s.musicMode === 'solo' ? 'Töne auch bei Stummschalter. Musik kann kurz pausieren.' : 'Mischt mit Spotify & Co. Stummschalter macht den Timer stumm!'
+              ? s.musicMode === 'solo' ? 'Töne auch bei Stummschalter, hält aber Spotify & Co. an.' : 'Spotify & Co. laufen weiter. Stummschalter macht den Timer stumm!'
               : 'Töne auch bei Stummschalter'}
             value={s.musicMode} disabled={!audioSessionSupported()}
-            options={[['solo', 'Immer hörbar'], ['mix', 'Mit Musik mischen']]}
+            options={[['mix', 'Mit Musik mischen'], ['solo', 'Immer hörbar']]}
             onChange={(v) => set({ musicMode: v as Settings['musicMode'] })} />
           <button className="row setting" onClick={() => setDiag(true)}>
             <span className="row-text"><span className="row-label">Ton-Test</span><span className="row-hint">Zur Fehlersuche: 7 kurze Tests, dann Screenshot schicken</span></span>
