@@ -505,7 +505,7 @@ function elements(k: ClipKey): HTMLAudioElement[] {
         const since = pendingAt.get(e);
         if (since != null) { pendingAt.delete(e); const ms = Math.round(performance.now() - since); if (ms > 150) log(`${k}: spielt erst nach ${ms} ms`); }
       });
-      if (isVoice(k)) setSrc(e, `${import.meta.env.BASE_URL}sounds/${VOICE_FILES[k]}`);
+      if (isVoice(k)) setSrc(e, voiceBlobs[k] ?? `${import.meta.env.BASE_URL}sounds/${VOICE_FILES[k]}`);
       return e;
     });
   }
@@ -545,7 +545,31 @@ async function renderClip(fn: (at: number) => void, dur: number, vol: number): P
 function clipSig(s: Settings) { return `${s.soundScheme}|${synthCheer(s) ? 1 : 0}|${s.volume.toFixed(2)}`; }
 
 /** Klänge für die aktuellen Einstellungen vorbereiten (ohne Tipp möglich). */
+/**
+ * Aufnahmen einmal komplett laden und als blob:-Adresse abspielen. Direkt aus dem App-Speicher
+ * (Service Worker) spielt Safari Audio oft nicht ab, weil es Teilstücke anfordert, die der Speicher
+ * nicht liefert. blob:-Adressen gehen nicht über den Service Worker; so laufen schon die erzeugten Töne.
+ */
+const voiceBlobs: Partial<Record<VoiceKey, string>> = {};
+let voicesLoading: Promise<void> | null = null;
+function loadVoices() {
+  if (voicesLoading) return voicesLoading;
+  voicesLoading = Promise.all(VOICE_KEYS.map(async (k) => {
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}sounds/${VOICE_FILES[k]}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const url = URL.createObjectURL(await r.blob());
+      voiceBlobs[k] = url;
+      if (clips[k]) for (const e of clips[k]!) setSrc(e, url);
+    } catch (err) {
+      log(`${k}: Laden fehlgeschlagen (${(err as Error)?.message ?? err})`);
+    }
+  })).then(() => { log(`Aufnahmen geladen: ${Object.keys(voiceBlobs).length} von ${VOICE_KEYS.length}`); });
+  return voicesLoading;
+}
+
 export async function prepareClips(s: Settings) {
+  loadVoices();
   const sig = clipSig(s);
   if (sig === wantedSig || typeof OfflineAudioContext === 'undefined') return;
   wantedSig = sig;
