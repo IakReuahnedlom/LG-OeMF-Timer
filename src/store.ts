@@ -1,4 +1,4 @@
-import { SCHEMES } from './audio';
+import { MAX_BT_DELAY, SCHEMES } from './audio';
 import { useSyncExternalStore } from 'react';
 import { idleRun, type Run } from './engine';
 import { DEFAULT_SETTINGS, type Mode, type Preset, type Settings, type TimerValues } from './types';
@@ -46,6 +46,7 @@ function migrateSettings(x: Settings): Settings {
   if (!(x.soundScheme in SCHEMES)) x.soundScheme = 'pfeife';
   // Computerstimme (iPhone-Stimmen) ist vorerst ausgebaut; nur die eigenen Aufnahmen sprechen
   x.voiceEnabled = false;
+  x.btDelayMs = Math.max(0, Math.min(MAX_BT_DELAY, Math.round(+x.btDelayMs || 0)));
   return x;
 }
 

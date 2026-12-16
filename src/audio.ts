@@ -489,6 +489,9 @@ const VOICE_KEYS = Object.keys(VOICE_FILES) as VoiceKey[];
 const isVoice = (k: ClipKey): k is VoiceKey => k in VOICE_FILES;
 /** Stille am Anfang jeder Datei; der Einsatz startet um so viel früher */
 const LEAD = 0.3;
+/** Höchstens so viele ms Bluetooth-Ausgleich */
+export const MAX_BT_DELAY = 600;
+const btEarly = (s: Settings) => Math.min(MAX_BT_DELAY, Math.max(0, s.btDelayMs ?? 0)) / 1000;
 /** blob:-Adresse je Klang */
 const clipUrls: Partial<Record<ClipKey, string>> = {};
 const cueTimers = new Set<number>();
@@ -643,9 +646,13 @@ export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount
   const webAudioOk = () => !voice && ctx != null && ctx.state === 'running';
   if (!voice && readySig !== clipSig(s)) {
     log(`${key}: Klänge noch nicht fertig`);
-    if (webAudioOk()) playAt(sound, audioNow() + Math.max(0, delayS), s, lastCount);
+    if (webAudioOk()) playAt(sound, audioNow() + Math.max(0, delayS - btEarly(s)), s, lastCount);
     return;
   }
+  // Jede Datei beginnt mit LEAD Sekunden Stille: so viel früher starten, plus den Bluetooth-Ausgleich.
+  // Ist es dafür schon zu spät, springt der Player ein Stück in die Stille hinein.
+  const startIn = delayS - LEAD - btEarly(s);
+  const skip = startIn < 0 ? Math.min(LEAD, -startIn) : 0;
   const fire = () => {
     cueTimers.delete(t);
     const url = clipUrls[key];
@@ -653,7 +660,7 @@ export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount
     const e = player(voice ? 'voice' : 'signal');
     try {
       if (e.src !== url) e.src = url;
-      e.currentTime = 0;
+      e.currentTime = skip;
       startedAt.set(e, { key, t: performance.now() });
       if (voice) log(`${key} ▶`);
       const p = e.play();
@@ -664,7 +671,6 @@ export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount
       });
     } catch (err) { log(`${key}: Fehler ${(err as Error)?.name}`); }
   };
-  // Jede Datei beginnt mit LEAD Sekunden Stille: so viel früher starten
-  const t = window.setTimeout(fire, Math.max(0, (delayS - LEAD) * 1000));
+  const t = window.setTimeout(fire, Math.max(0, startIn * 1000));
   cueTimers.add(t);
 }

@@ -54,6 +54,8 @@ export interface Settings {
   whistleOnStart: boolean;
   /** Aufgenommene Ansagen des Vereins abspielen */
   voiceClips: boolean;
+  /** Töne so viel früher abspielen (Bluetooth-Verzögerung ausgleichen) */
+  btDelayMs: number;
   vibration: boolean;
   screenFlash: boolean;
   paleColors: boolean;
@@ -73,6 +75,7 @@ export const DEFAULT_SETTINGS: Settings = {
   whistleAt: 'phases',
   whistleOnStart: false,
   voiceClips: true,
+  btDelayMs: 0,
   vibration: false,
   screenFlash: false,
   paleColors: false,
