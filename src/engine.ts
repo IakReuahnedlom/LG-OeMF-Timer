@@ -152,7 +152,8 @@ export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, tick
     }
     const end = start + p.durationMs;
     const secs = p.durationMs / 1000;
-    if (o.voiceClips) for (const [m, kind] of REMAINING_MARKS) if (secs >= m + REMAINING_MIN_EXTRA_S) cues.push({ id: `${kind}-${i}`, atMs: end - m * 1000, kind, phaseIndex: i });
+    // Restzeit nur in der Aktivität (auch Runden-/Stoppuhr-Zeit) und in der Pause zwischen den Zirkeln
+    if (o.voiceClips && (p.kind === 'work' || p.kind === 'cycleRest')) for (const [m, kind] of REMAINING_MARKS) if (secs >= m + REMAINING_MIN_EXTRA_S) cues.push({ id: `${kind}-${i}`, atMs: end - m * 1000, kind, phaseIndex: i });
     for (let k = COUNTDOWN_S; k >= 1; k--) if (secs > k) cues.push({ id: `c${i}-${k}`, atMs: end - k * 1000, kind: 'count', phaseIndex: i });
     if (ticking) for (let t = start + 1000; t < end - COUNTDOWN_S * 1000; t += 1000) cues.push({ id: `t${t}`, atMs: t, kind: 'tick', phaseIndex: i });
     acc = end;

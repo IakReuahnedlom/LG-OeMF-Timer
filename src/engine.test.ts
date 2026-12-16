@@ -79,4 +79,11 @@ describe('Signale', () => {
   it('ohne Vereins-Ansagen keine Aufnahmen', () => {
     expect(cues.some((x) => x.kind === 'go' || x.kind === 'say20' || x.kind === 'say10')).toBe(false);
   });
+  it('sagt die Restzeit nur in Aktivität und Pause ZZ an', () => {
+    const vr = { ...v, prepareS: 30, workS: 40, restS: 30, rounds: 2, cycles: 2, cycleRestS: 60, cooldownS: 30 };
+    const ph = buildPhases('tabata', vr);
+    const c = buildCues(ph, vr, Infinity, false, { voiceClips: true }).filter((x) => x.kind === 'say20' || x.kind === 'say10');
+    expect(new Set(c.map((x) => ph[x.phaseIndex].kind))).toEqual(new Set(['work', 'cycleRest']));
+    expect(c.length).toBe(2 * (4 + 1));
+  });
 });
