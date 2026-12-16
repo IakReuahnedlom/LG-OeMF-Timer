@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { audioSessionSupported, germanVoiceOptions, germanVoices, previewScheme, SCHEMES, say, testCheer, testSound, unlock } from '../audio';
+import { audioLog, audioSessionSupported, germanVoiceOptions, germanVoices, previewScheme, SCHEMES, say, testCheer, testSound, unlock } from '../audio';
 import { SoundSchemeScreen } from './SoundSchemeScreen';
 import { actions, useStore } from '../store';
 import type { Settings } from '../types';
@@ -96,6 +96,9 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
             value={s.musicMode} disabled={!audioSessionSupported()}
             options={[['solo', 'Immer hörbar'], ['mix', 'Mit Musik mischen']]}
             onChange={(v) => set({ musicMode: v as Settings['musicMode'] })} />
+          <button className="row setting" onClick={() => alert(audioLog.length ? audioLog.join('\n') : 'Noch keine Einträge. Erst ein Training laufen lassen.')}>
+            <span className="row-text"><span className="row-label">Ton-Protokoll</span><span className="row-hint">Zur Fehlersuche: zeigt, welche Töne blockiert wurden</span></span>
+          </button>
           <button className="row setting" onClick={() => testSound(s)}>
             <span className="row-text"><span className="row-label">Ton testen</span><span className="row-hint">Countdown-Piepen und Signal abspielen</span></span>
           </button>

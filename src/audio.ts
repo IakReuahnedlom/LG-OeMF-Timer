@@ -496,7 +496,7 @@ function elements(k: ClipKey): HTMLAudioElement[] {
       const e = new Audio();
       e.preload = 'auto';
       e.setAttribute('playsinline', '');
-      if (isVoice(k)) e.src = `${import.meta.env.BASE_URL}sounds/${VOICE_FILES[k]}`;
+      if (isVoice(k)) setSrc(e, `${import.meta.env.BASE_URL}sounds/${VOICE_FILES[k]}`);
       return e;
     });
   }
@@ -558,9 +558,8 @@ export async function prepareClips(s: Settings) {
       if (job !== renderJob) { Object.values(urls).forEach((u) => URL.revokeObjectURL(u)); return; }
     }
     for (const k of CLIP_KEYS) for (const e of elements(k)) {
-      const old = e.src;
-      e.src = urls[k];
-      e.load();
+      const old = realSrc.get(e) ?? '';
+      setSrc(e, urls[k]);
       if (old.startsWith('blob:') && !Object.values(urls).includes(old)) setTimeout(() => URL.revokeObjectURL(old), 2000);
     }
     readySig = sig;
@@ -571,20 +570,59 @@ export async function prepareClips(s: Settings) {
 
 /** Im Tipp aufrufen: jedes Element einmal kurz anspielen, danach darf es ohne Tipp spielen (iOS). */
 const primed = new WeakSet<HTMLAudioElement>();
+/** Die eigentliche Datei je Element; während des Freischaltens steckt kurz Stille drin */
+const realSrc = new WeakMap<HTMLAudioElement, string>();
+const priming = new WeakSet<HTMLAudioElement>();
+
+function setSrc(e: HTMLAudioElement, url: string) {
+  realSrc.set(e, url);
+  if (!priming.has(e)) { e.src = url; e.load(); }
+}
+
+let silentUrl = '';
+function silence(): string {
+  if (!silentUrl) {
+    const c = ensure();
+    silentUrl = URL.createObjectURL(toWav(c.createBuffer(1, Math.ceil(c.sampleRate * 0.2), c.sampleRate)));
+  }
+  return silentUrl;
+}
+
+export const audioLog: string[] = [];
+function log(msg: string) {
+  const t = new Date().toLocaleTimeString('de-DE');
+  audioLog.push(`${t} ${msg}`);
+  if (audioLog.length > 40) audioLog.shift();
+}
+
+/**
+ * Im Tipp aufrufen. iOS lässt ein <audio> erst ohne Tipp spielen, wenn es einmal per Tipp gespielt hat
+ * (hörbar, stumm zählt nicht). Damit dabei nichts zu hören ist, bekommt jedes Element kurz eine stille
+ * Datei, wird angespielt und danach wieder auf seinen eigentlichen Ton gesetzt. Die Freigabe bleibt.
+ */
 function primeClips() {
-  // Stumm anspielen: Das Freischalten klappt auch stumm, und es ist garantiert nichts zu hören.
-  // Jedes Element nur einmal, ein neuer src ändert daran nichts.
-  for (const k of [...CLIP_KEYS, ...VOICE_KEYS]) for (const e of elements(k)) {
+  const quiet = silence();
+  let ok = 0, bad = 0;
+  const all = [...CLIP_KEYS, ...VOICE_KEYS].flatMap((k) => elements(k));
+  for (const e of all) {
     if (primed.has(e)) continue;
     primed.add(e);
-    if (!e.src) e.src = SILENT_WAV;
+    priming.add(e);
+    const restore = () => {
+      priming.delete(e);
+      try { e.pause(); } catch { /* egal */ }
+      const url = realSrc.get(e);
+      if (url) { e.src = url; e.load(); } else e.removeAttribute('src');
+    };
     try {
-      e.muted = true;
+      e.muted = false;
+      e.src = quiet;
       const p = e.play();
-      const stop = () => { e.pause(); e.currentTime = 0; e.muted = false; };
-      if (p) p.then(stop, () => { e.muted = false; primed.delete(e); }); else stop();
-    } catch { e.muted = false; primed.delete(e); }
+      if (p) p.then(() => { ok++; restore(); }, (err) => { bad++; primed.delete(e); restore(); log(`Freischalten fehlgeschlagen: ${err?.name ?? err}`); });
+      else restore();
+    } catch (err) { primed.delete(e); restore(); log(`Freischalten Fehler: ${(err as Error)?.name}`); }
   }
+  setTimeout(() => { if (ok || bad) log(`Freigeschaltet: ${ok}, blockiert: ${bad}`); }, 1500);
 }
 
 /** Timer-Signal in delayS Sekunden abspielen. */
@@ -598,7 +636,8 @@ export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount
   const fallback = (err?: unknown) => {
     if ((err as DOMException | undefined)?.name === 'NotAllowedError' && webAudioOk()) playAt(sound, audioNow() + 0.02, s, lastCount);
   };
-  if (!voice && (readySig !== clipSig(s) || !els || !els[0].src.startsWith('blob:'))) {
+  if (!voice && (readySig !== clipSig(s) || !els || !(realSrc.get(els[0]) ?? '').startsWith('blob:'))) {
+    log(`${key}: Klänge noch nicht fertig`);
     if (webAudioOk()) playAt(sound, audioNow() + Math.max(0, delayS), s, lastCount);
     return;
   }
@@ -606,11 +645,12 @@ export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount
     cueTimers.delete(t);
     const i = (rr[key] = ((rr[key] ?? 0) + 1) % els!.length);
     const e = els![i];
+    if (priming.has(e)) { log(`${key}: noch beim Freischalten`); return; }
     try {
       // Aufnahmen: von vorn, dafür früher gestartet (siehe unten); erzeugte Klänge: Stille überspringen
       e.currentTime = voice ? 0 : LEAD - 0.01;
       const p = e.play();
-      if (p) p.catch(fallback);
+      if (p) p.catch((err) => { log(`${key}: ${err?.name ?? err}`); fallback(err); });
     } catch { /* dann eben nicht */ }
   };
   const t = window.setTimeout(fire, Math.max(0, delayS * 1000 - 15 - (voice ? LEAD * 1000 : 0)));
