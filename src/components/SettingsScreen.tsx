@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { audioLog, audioSessionSupported, germanVoiceOptions, germanVoices, previewScheme, SCHEMES, say, testCheer, testSound, unlock } from '../audio';
+import { audioLog, audioSessionSupported, germanVoiceOptions, germanVoices, previewScheme, SCHEMES, say, testSound, unlock } from '../audio';
 import { SoundSchemeScreen } from './SoundSchemeScreen';
 import { SoundDiagnosis } from './SoundDiagnosis';
 import { actions, useStore } from '../store';
@@ -87,11 +87,6 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
             onChange={(v) => set({ whistleAt: v as Settings['whistleAt'] })} />
           <Toggle label="Pfiff beim Drücken auf Start" hint="Schon vor der Vorbereitung pfeifen" value={s.whistleOnStart} disabled={!s.soundEnabled}
             onChange={(v) => set({ whistleOnStart: v })} />
-          <Toggle label="Jubel am Ende" hint={s.voiceClips ? "Kommt jetzt aus eurer „Geschafft“-Aufnahme" : "Grölende, klatschende Menge nach dem Schlusspfiff"} value={s.cheer} disabled={!s.soundEnabled || s.voiceClips}
-            onChange={(v) => { set({ cheer: v }); if (v) testCheer(s); }} />
-          <button className={`row setting ${!s.soundEnabled ? 'disabled' : ''}`} disabled={!s.soundEnabled} onClick={() => testCheer(s)}>
-            <span className="row-text"><span className="row-label">Jubel anhören</span></span>
-          </button>
           <Toggle label="Tickender Ton" hint="Leises Ticken jede Sekunde" value={s.ticking} onChange={(v) => set({ ticking: v })} />
           <Choice label="Musik nebenbei" hint={audioSessionSupported()
               ? s.musicMode === 'solo' ? 'Töne auch bei Stummschalter, hält aber Spotify & Co. an.' : 'Spotify & Co. laufen weiter. Stummschalter macht den Timer stumm!'
