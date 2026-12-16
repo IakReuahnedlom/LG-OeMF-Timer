@@ -71,7 +71,7 @@ describe('Signale', () => {
   it('sagt mit Vereins-Ansagen „Los“ und die Restzeit an', () => {
     const vr = { ...v, workS: 40 };
     const c = buildCues(buildPhases('tabata', vr), vr, Infinity, false, { voiceClips: true });
-    expect(c.find((x) => x.kind === 'go')?.atMs).toBe(10_000);
+    expect(c.filter((x) => x.kind === 'go').map((x) => x.atMs)).toEqual([10_000]);
     expect(c.filter((x) => x.kind === 'say20').map((x) => x.atMs)).toEqual([30_000, 80_000]);
     expect(c.filter((x) => x.kind === 'say10').map((x) => x.atMs)).toEqual([40_000, 90_000]);
     expect(c.filter((x) => x.kind === 'say10' || x.kind === 'say20' || x.kind === 'go').length).toBe(5);
@@ -85,5 +85,11 @@ describe('Signale', () => {
     const c = buildCues(ph, vr, Infinity, false, { voiceClips: true }).filter((x) => x.kind === 'say20' || x.kind === 'say10');
     expect(new Set(c.map((x) => ph[x.phaseIndex].kind))).toEqual(new Set(['work', 'cycleRest']));
     expect(c.length).toBe(2 * (4 + 1));
+  });
+  it('sagt „Los geht’s“ zu Beginn jedes Zirkels', () => {
+    const vr = { ...v, prepareS: 10, workS: 20, restS: 10, rounds: 2, cycles: 3, cycleRestS: 60 };
+    const ph = buildPhases('tabata', vr);
+    const go = buildCues(ph, vr, Infinity, false, { voiceClips: true }).filter((x) => x.kind === 'go');
+    expect(go.map((x) => [ph[x.phaseIndex].kind, ph[x.phaseIndex].cycle, ph[x.phaseIndex].round])).toEqual([['work', 1, 1], ['work', 2, 1], ['work', 3, 1]]);
   });
 });

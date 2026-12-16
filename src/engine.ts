@@ -143,7 +143,9 @@ export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, tick
     const isPrepStart = i === 0 && p.kind === 'prepare';
     const sound = isPrepStart ? !!o.whistleOnStart : whistleAt === 'phases' || i === firstActive;
     cues.push({ id: `p${i}`, atMs: start, kind: 'phase', phaseIndex: i, sound });
-    if (o.voiceClips && i === firstActive) cues.push({ id: 'go', atMs: start, kind: 'go', phaseIndex: i });
+    // „Start, los geht's!“ zur ersten Aktivität jedes Zirkels (also auch nach jeder Pause ZZ)
+    const cycleStart = p.kind === 'work' ? p.round === 1 : i === firstActive;
+    if (o.voiceClips && cycleStart) cues.push({ id: `go${i}`, atMs: start, kind: 'go', phaseIndex: i });
     if (p.durationMs === Infinity) {
       const lap = Math.max(1, v.lapS) * 1000;
       for (let t = start + lap, n = 1; t <= untilMs; t += lap, n++) cues.push({ id: `l${n}`, atMs: t, kind: 'lap', phaseIndex: i });

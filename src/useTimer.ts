@@ -123,7 +123,9 @@ export function useTimer(mode: Mode, active: boolean) {
       actions.setRun(mode, { startedAt: t, pausedAt: null, pausedTotal: 0 });
       const first = phases[0];
       const st = getState().settings;
-      if (first && !(first.kind !== 'prepare' && st.voiceClips && st.soundEnabled)) say(first.kind === 'work' && settings.announceNext ? `Runde 1 von ${values.rounds}` : PHASE_LABEL[first.kind] === 'Zeit' ? 'Los' : PHASE_LABEL[first.kind], getState().settings);
+      // Beim Drücken auf Start keine Ansage, solange erst die Vorbereitung läuft. Geht es direkt los,
+      // spielt die eigene „Los geht's“-Aufnahme (über die Cues); nur ohne sie sagt die Computerstimme etwas.
+      if (first && first.kind !== 'prepare' && !(st.voiceClips && st.soundEnabled)) say(first.kind === 'work' && settings.announceNext ? `Runde 1 von ${values.rounds}` : PHASE_LABEL[first.kind] === 'Zeit' ? 'Los' : PHASE_LABEL[first.kind], getState().settings);
     } else if (snap.status === 'paused') {
       scheduled.current.clear();
       actions.setRun(mode, { ...run, pausedAt: null, pausedTotal: run.pausedTotal + (t - (run.pausedAt ?? t)) });
