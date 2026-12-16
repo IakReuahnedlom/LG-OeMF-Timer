@@ -34,10 +34,11 @@ function BtDelay({ s, set }: { s: Settings; set: (p: Partial<Settings>) => void 
   useEffect(() => {
     if (!on) return;
     const timers: number[] = [];
-    // Jede Sekunde einen Piep für in 0,9 s einplanen und genau dann den Punkt aufleuchten lassen
+    // Jede Sekunde einen Piep für in AHEAD Sekunden einplanen und genau dann den Punkt aufleuchten lassen
+    const AHEAD = MAX_BT_DELAY / 1000 + 0.6;
     const tick = () => {
-      scheduleCue('count', 0.9, getState().settings);
-      timers.push(window.setTimeout(() => { setFlash(true); timers.push(window.setTimeout(() => setFlash(false), 150)); }, 900));
+      scheduleCue('count', AHEAD, getState().settings);
+      timers.push(window.setTimeout(() => { setFlash(true); timers.push(window.setTimeout(() => setFlash(false), 150)); }, AHEAD * 1000));
     };
     tick();
     const id = window.setInterval(tick, 1000);
@@ -48,16 +49,16 @@ function BtDelay({ s, set }: { s: Settings; set: (p: Partial<Settings>) => void 
       <div className="row setting bt-delay">
         <span className="row-text">
           <span className="row-label">Bluetooth-Ausgleich</span>
-          <span className="row-hint">{s.btDelayMs === 0 ? 'Aus (Lautsprecher im iPhone)' : `Töne ${s.btDelayMs} ms früher`}</span>
+          <span className="row-hint">{s.btDelayMs === 0 ? 'Aus (Lautsprecher im iPhone)' : `Töne ${(s.btDelayMs / 1000).toLocaleString('de-DE', { minimumFractionDigits: 2 })} s früher`}</span>
         </span>
-        <input type="range" min={0} max={MAX_BT_DELAY} step={10} value={s.btDelayMs}
+        <input type="range" min={0} max={MAX_BT_DELAY} step={20} value={s.btDelayMs}
           onChange={(e) => set({ btDelayMs: +e.target.value })} aria-label="Bluetooth-Ausgleich in Millisekunden" />
       </div>
       <button className={`row setting ${!s.soundEnabled ? 'disabled' : ''}`} disabled={!s.soundEnabled}
         onClick={() => { if (!on) unlock(getState().settings); setOn(!on); }}>
         <span className="row-text">
           <span className="row-label">{on ? 'Abgleich beenden' : 'Abgleich testen'}</span>
-          <span className="row-hint">{on ? 'Regler verschieben, bis Piep und Punkt gleichzeitig kommen' : 'Piep und Blinkpunkt im Sekundentakt'}</span>
+          <span className="row-hint">{on ? 'Regler verschieben, bis Piep und Punkt gleichzeitig kommen' : 'Piep und Blinkpunkt im Sekundentakt (startet nach ca. 3 s)'}</span>
         </span>
         {on && <span className={`bt-dot ${flash ? 'lit' : ''}`} />}
       </button>

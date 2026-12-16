@@ -4,7 +4,8 @@ import { applyAudioSession, finishLength, signalLength, prepareClips, say, sched
 import { actions, getState, useStore } from './store';
 import type { Mode } from './types';
 
-const LOOKAHEAD = 1500;
+// Weit genug voraus, damit auch ein großer Bluetooth-Ausgleich passt
+const LOOKAHEAD = 3500;
 
 export function useTimer(mode: Mode, active: boolean) {
   const values = useStore((s) => s.draft[mode]);

@@ -490,7 +490,7 @@ const isVoice = (k: ClipKey): k is VoiceKey => k in VOICE_FILES;
 /** Stille am Anfang jeder Datei; der Einsatz startet um so viel früher */
 const LEAD = 0.3;
 /** Höchstens so viele ms Bluetooth-Ausgleich */
-export const MAX_BT_DELAY = 600;
+export const MAX_BT_DELAY = 2500;
 const btEarly = (s: Settings) => Math.min(MAX_BT_DELAY, Math.max(0, s.btDelayMs ?? 0)) / 1000;
 /** blob:-Adresse je Klang */
 const clipUrls: Partial<Record<ClipKey, string>> = {};
