@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildCues, buildPhases, elapsedMs, idleRun, PHASE_LABEL, snapshot, type Cue } from './engine';
-import { signalLength, prepareClips, say, scheduleCue, stopAll, unlock } from './audio';
+import { VOICE_CUES, buildCues, buildPhases, elapsedMs, idleRun, PHASE_LABEL, snapshot, type Cue } from './engine';
+import { finishLength, signalLength, prepareClips, say, scheduleCue, stopAll, unlock } from './audio';
 import { actions, getState, useStore } from './store';
 import type { Mode } from './types';
 
@@ -49,8 +49,11 @@ export function useTimer(mode: Mode, active: boolean) {
       if (s.soundEnabled && c.sound !== false && !scheduled.current.has(c.id)) {
         scheduled.current.add(c.id);
         // Die Start-Ansage kommt nach dem Pfiff, nicht gleichzeitig
-        const whistled = c.kind === 'go' && cues.some((x) => x.kind === 'phase' && x.phaseIndex === c.phaseIndex && x.sound);
-        const delay = (c.atMs - t) / 1000 + (whistled ? signalLength(s.soundScheme) + 0.15 : 0);
+        // Aufnahmen zu Phasenbeginn erst nach dem Pfiff, „Geschafft“ nach dem Schlusspfiff
+        const voice = VOICE_CUES.includes(c.kind);
+        const whistled = voice && c.kind !== 'done' && cues.some((x) => x.kind === 'phase' && x.phaseIndex === c.phaseIndex && x.sound);
+        const after = c.kind === 'done' ? finishLength(s.soundScheme) + 0.15 : whistled ? signalLength(s.soundScheme) + 0.15 : 0;
+        const delay = (c.atMs - t) / 1000 + after;
         scheduleCue(c.kind, delay, s, c.kind === 'count' && c.id.endsWith('-1'));
       }
     }

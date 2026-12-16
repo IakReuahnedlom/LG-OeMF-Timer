@@ -87,7 +87,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
             onChange={(v) => set({ whistleAt: v as Settings['whistleAt'] })} />
           <Toggle label="Pfiff beim Drücken auf Start" hint="Schon vor der Vorbereitung pfeifen" value={s.whistleOnStart} disabled={!s.soundEnabled}
             onChange={(v) => set({ whistleOnStart: v })} />
-          <Toggle label="Jubel am Ende" hint="Grölende, klatschende Menge nach dem Schlusspfiff" value={s.cheer} disabled={!s.soundEnabled}
+          <Toggle label="Jubel am Ende" hint={s.voiceClips ? "Kommt jetzt aus eurer „Geschafft“-Aufnahme" : "Grölende, klatschende Menge nach dem Schlusspfiff"} value={s.cheer} disabled={!s.soundEnabled || s.voiceClips}
             onChange={(v) => { set({ cheer: v }); if (v) testCheer(s); }} />
           <button className={`row setting ${!s.soundEnabled ? 'disabled' : ''}`} disabled={!s.soundEnabled} onClick={() => testCheer(s)}>
             <span className="row-text"><span className="row-label">Jubel anhören</span></span>
@@ -111,7 +111,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         </Group>
 
         <Group title="Ansagen">
-          <Toggle label="Vereins-Ansagen" hint="Eure Aufnahmen: Ansage zum Start und „Noch 20 / 10 Sekunden“" value={s.voiceClips} disabled={!s.soundEnabled}
+          <Toggle label="Vereins-Ansagen" hint="Eure Aufnahmen: Los, Noch 20/10 Sekunden, Pause, Letzte Runde, Geschafft" value={s.voiceClips} disabled={!s.soundEnabled}
             onChange={(v) => set({ voiceClips: v })} />
         </Group>
 

@@ -1,6 +1,6 @@
 import type { Settings, SoundScheme } from './types';
 
-type Sound = 'count' | 'phase' | 'finish' | 'tick' | 'lap' | 'say20' | 'say10' | 'go';
+type Sound = 'count' | 'phase' | 'finish' | 'tick' | 'lap' | VoiceKey;
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -396,9 +396,9 @@ export function playAt(sound: Sound, at: number, s: Settings, lastCount = false)
   master!.gain.value = s.volume;
   if (sound === 'tick') return tone(at, 1500, 0.025, { type: 'square', gain: 0.08 });
   if (sound === 'count') return countBeep(at, lastCount);
-  if (sound === 'say20' || sound === 'say10' || sound === 'go') return;
+  if (sound !== 'phase' && sound !== 'lap' && sound !== 'finish') return; // Aufnahmen laufen nur über <audio>
   playScheme(s.soundScheme, sound, at);
-  if (sound === 'finish' && s.cheer) cheerAt(at + finishLength(s.soundScheme) + 0.1);
+  if (sound === 'finish' && synthCheer(s)) cheerAt(at + finishLength(s.soundScheme) + 0.1);
 }
 
 /** Probeton für die Einstellungen: kurzer Countdown, dann Signal. */
@@ -474,10 +474,15 @@ export function say(text: string, s: Settings) {
 // mit der Sprachausgabe. Web Audio bleibt nur als Rückfall, falls etwas davon nicht klappt.
 
 type ClipKey = 'count' | 'countLast' | 'phase' | 'lap' | 'finish' | 'tick' | VoiceKey;
-type VoiceKey = 'say20' | 'say10' | 'go';
+type VoiceKey = 'say20' | 'say10' | 'go' | 'pauseZZ' | 'lastRound' | 'done';
 const CLIP_KEYS: Exclude<ClipKey, VoiceKey>[] = ['count', 'countLast', 'phase', 'lap', 'finish', 'tick'];
 /** Aufgenommene Ansagen (public/sounds), ebenfalls mit LEAD Sekunden Stille vorn */
-const VOICE_FILES: Record<VoiceKey, string> = { say20: 'noch-20.mp3', say10: 'noch-10.mp3', go: 'los.mp3' };
+const VOICE_FILES: Record<VoiceKey, string> = {
+  say20: 'noch-20.mp3', say10: 'noch-10.mp3', go: 'los.mp3',
+  pauseZZ: 'pause-zz.mp3', lastRound: 'letzte-runde.mp3', done: 'geschafft.mp3',
+};
+/** Erzeugter Jubel nur, wenn nicht eure Aufnahme mit Jubel kommt */
+export const synthCheer = (s: Settings) => s.cheer && !s.voiceClips;
 const VOICE_KEYS = Object.keys(VOICE_FILES) as VoiceKey[];
 const isVoice = (k: ClipKey): k is VoiceKey => k in VOICE_FILES;
 /** Stille am Anfang jeder Datei: Puffer fürs Freischalten per Tipp; beim echten Abspielen wird sie übersprungen */
@@ -537,7 +542,7 @@ async function renderClip(fn: (at: number) => void, dur: number, vol: number): P
   return URL.createObjectURL(toWav(await off.startRendering()));
 }
 
-function clipSig(s: Settings) { return `${s.soundScheme}|${s.cheer ? 1 : 0}|${s.volume.toFixed(2)}`; }
+function clipSig(s: Settings) { return `${s.soundScheme}|${synthCheer(s) ? 1 : 0}|${s.volume.toFixed(2)}`; }
 
 /** Klänge für die aktuellen Einstellungen vorbereiten (ohne Tipp möglich). */
 export async function prepareClips(s: Settings) {
@@ -552,7 +557,7 @@ export async function prepareClips(s: Settings) {
     countLast: [(at) => countBeep(at, true), 0.25],
     phase: [(at) => playScheme(s.soundScheme, 'phase', at), sc.len + 1.2],
     lap: [(at) => playScheme(s.soundScheme, 'lap', at), sc.len + 1.2],
-    finish: [(at) => { playScheme(s.soundScheme, 'finish', at); if (s.cheer) cheerAt(at + fin + 0.1); }, fin + 1.2 + (s.cheer ? CHEER_S + 0.2 : 0)],
+    finish: [(at) => { playScheme(s.soundScheme, 'finish', at); if (synthCheer(s)) cheerAt(at + fin + 0.1); }, fin + 1.2 + (synthCheer(s) ? CHEER_S + 0.2 : 0)],
     tick: [(at) => tone(at, 1500, 0.025, { type: 'square', gain: 0.08 }), 0.1],
   };
   try {

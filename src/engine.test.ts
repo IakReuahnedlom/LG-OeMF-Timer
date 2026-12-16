@@ -74,7 +74,7 @@ describe('Signale', () => {
     expect(c.filter((x) => x.kind === 'go').map((x) => x.atMs)).toEqual([10_000]);
     expect(c.filter((x) => x.kind === 'say20').map((x) => x.atMs)).toEqual([30_000, 80_000]);
     expect(c.filter((x) => x.kind === 'say10').map((x) => x.atMs)).toEqual([40_000, 90_000]);
-    expect(c.filter((x) => x.kind === 'say10' || x.kind === 'say20' || x.kind === 'go').length).toBe(5);
+    
   });
   it('ohne Vereins-Ansagen keine Aufnahmen', () => {
     expect(cues.some((x) => x.kind === 'go' || x.kind === 'say20' || x.kind === 'say10')).toBe(false);
@@ -91,5 +91,18 @@ describe('Signale', () => {
     const ph = buildPhases('tabata', vr);
     const go = buildCues(ph, vr, Infinity, false, { voiceClips: true }).filter((x) => x.kind === 'go');
     expect(go.map((x) => [ph[x.phaseIndex].kind, ph[x.phaseIndex].cycle, ph[x.phaseIndex].round])).toEqual([['work', 1, 1], ['work', 2, 1], ['work', 3, 1]]);
+  });
+  it('spielt Pause, Letzte Runde und Geschafft an den richtigen Stellen', () => {
+    const vr = { ...v, prepareS: 10, workS: 20, restS: 10, rounds: 3, cycles: 2, cycleRestS: 60 };
+    const ph = buildPhases('tabata', vr);
+    const c = buildCues(ph, vr, Infinity, false, { voiceClips: true });
+    const at = (k: string) => c.filter((x) => x.kind === k).map((x) => [ph[x.phaseIndex]?.kind, ph[x.phaseIndex]?.cycle, ph[x.phaseIndex]?.round]);
+    expect(at('pauseZZ')).toEqual([['cycleRest', 1, 3]]);
+    expect(at('lastRound')).toEqual([['work', 1, 3], ['work', 2, 3]]);
+    expect(c.filter((x) => x.kind === 'done').map((x) => x.atMs)).toEqual([c.find((x) => x.kind === 'finish')!.atMs]);
+  });
+  it('sagt bei nur einer Runde nicht „Letzte Runde“', () => {
+    const vr = { ...v, rounds: 1, cycles: 2, cycleRestS: 30 };
+    expect(buildCues(buildPhases('tabata', vr), vr, Infinity, false, { voiceClips: true }).some((x) => x.kind === 'lastRound')).toBe(false);
   });
 });

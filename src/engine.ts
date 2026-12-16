@@ -117,7 +117,9 @@ export function snapshot(mode: Mode, v: TimerValues, phases: Phase[], run: Run, 
 }
 
 /** Zeitpunkte (ms seit Start, ohne Pausen) aller Ereignisse, für Töne und Ansagen. */
-export type CueKind = 'count' | 'phase' | 'tick' | 'lap' | 'finish' | 'say20' | 'say10' | 'go';
+export type CueKind = 'count' | 'phase' | 'tick' | 'lap' | 'finish' | 'say20' | 'say10' | 'go' | 'pauseZZ' | 'lastRound' | 'done';
+/** Cues, die eine Vereins-Aufnahme abspielen */
+export const VOICE_CUES: CueKind[] = ['say20', 'say10', 'go', 'pauseZZ', 'lastRound', 'done'];
 
 /** Piepender Countdown in den letzten Sekunden jeder Phase. */
 export const COUNTDOWN_S = 5;
@@ -146,6 +148,10 @@ export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, tick
     // „Start, los geht's!“ zur ersten Aktivität jedes Zirkels (also auch nach jeder Pause ZZ)
     const cycleStart = p.kind === 'work' ? p.round === 1 : i === firstActive;
     if (o.voiceClips && cycleStart) cues.push({ id: `go${i}`, atMs: start, kind: 'go', phaseIndex: i });
+    // „Und ab geht's in die Pause!“ zu Beginn jeder langen Pause zwischen den Zirkeln
+    if (o.voiceClips && p.kind === 'cycleRest') cues.push({ id: `pz${i}`, atMs: start, kind: 'pauseZZ', phaseIndex: i });
+    // „Letzte Runde!“ zu Beginn der letzten Aktivität eines Zirkels (nicht, wenn sie zugleich die erste ist)
+    if (o.voiceClips && p.kind === 'work' && !cycleStart && p.round === v.rounds) cues.push({ id: `lr${i}`, atMs: start, kind: 'lastRound', phaseIndex: i });
     if (p.durationMs === Infinity) {
       const lap = Math.max(1, v.lapS) * 1000;
       for (let t = start + lap, n = 1; t <= untilMs; t += lap, n++) cues.push({ id: `l${n}`, atMs: t, kind: 'lap', phaseIndex: i });
@@ -160,6 +166,10 @@ export function buildCues(phases: Phase[], v: TimerValues, untilMs: number, tick
     if (ticking) for (let t = start + 1000; t < end - COUNTDOWN_S * 1000; t += 1000) cues.push({ id: `t${t}`, atMs: t, kind: 'tick', phaseIndex: i });
     acc = end;
   });
-  if (phases.length && phases[phases.length - 1].durationMs !== Infinity) cues.push({ id: 'fin', atMs: acc, kind: 'finish', phaseIndex: -1 });
+  if (phases.length && phases[phases.length - 1].durationMs !== Infinity) {
+    cues.push({ id: 'fin', atMs: acc, kind: 'finish', phaseIndex: -1 });
+    // „Geschafft!“ mit Jubel (eure Aufnahme) nach dem Schlusspfiff
+    if (o.voiceClips) cues.push({ id: 'done', atMs: acc, kind: 'done', phaseIndex: -1 });
+  }
   return cues.sort((a, b) => a.atMs - b.atMs);
 }
