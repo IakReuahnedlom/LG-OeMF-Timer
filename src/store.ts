@@ -11,6 +11,8 @@ export interface State {
   draft: Record<Mode, TimerValues>;
   selected: Record<Mode, string | null>;
   runs: Record<Mode, Run>;
+  /** Die früher mitgelieferten Beispiel-Trainings wurden einmalig entfernt */
+  seedsRemoved?: boolean;
 }
 
 const v = (p: Partial<TimerValues>): TimerValues => ({
@@ -21,17 +23,10 @@ const now = () => new Date().toISOString();
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
 
 function defaults(): State {
-  const mk = (mode: Mode, name: string, values: TimerValues): Preset => ({
-    id: uid(), mode, name, ...values, createdAt: now(), updatedAt: now(),
-  });
-  const presets = [
-    mk('tabata', 'Tabata klassisch', v({ prepareS: 10, workS: 20, restS: 10, rounds: 8, cycles: 1 })),
-    mk('tabata', 'Spontan', v({ prepareS: 15, workS: 20, restS: 10, rounds: 24, cycles: 3, cycleRestS: 120 })),
-    mk('tabata', '1 Runde | 5 Inseln | 4 Stationen: 3x 30/15', v({ prepareS: 15, workS: 30, restS: 15, rounds: 20, cycles: 5, cycleRestS: 60 })),
-  ];
   return {
     settings: { ...DEFAULT_SETTINGS },
-    presets,
+    presets: [],
+    seedsRemoved: true,
     draft: {
       tabata: v({ prepareS: 15, workS: 40, restS: 20, rounds: 8, cycles: 4, cycleRestS: 135 }),
       rounds: v({ prepareS: 0, workS: 480, restS: 0, rounds: 12 }),
@@ -49,17 +44,28 @@ function migrateSettings(x: Settings): Settings {
   return x;
 }
 
+const OLD_SEEDS = ['Tabata klassisch', 'Spontan', '1 Runde | 5 Inseln | 4 Stationen: 3x 30/15'];
+
 function load(): State {
   const d = defaults();
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return d;
     const s = JSON.parse(raw) as Partial<State>;
+    let presets = s.presets ?? d.presets;
+    let selected = { ...d.selected, ...s.selected };
+    if (!s.seedsRemoved) {
+      // Beispiel-Trainings aus den ersten Versionen einmalig rausnehmen; eigene bleiben.
+      const gone = new Set(presets.filter((p) => OLD_SEEDS.includes(p.name)).map((p) => p.id));
+      presets = presets.filter((p) => !gone.has(p.id));
+      selected = Object.fromEntries(Object.entries(selected).map(([m, id]) => [m, id && gone.has(id) ? null : id])) as State['selected'];
+    }
     return {
+      seedsRemoved: true,
       settings: migrateSettings({ ...d.settings, ...s.settings }),
-      presets: s.presets ?? d.presets,
+      presets,
       draft: { ...d.draft, ...s.draft },
-      selected: { ...d.selected, ...s.selected },
+      selected,
       runs: { ...d.runs, ...s.runs },
     };
   } catch {
@@ -68,6 +74,8 @@ function load(): State {
 }
 
 let state: State = typeof localStorage === 'undefined' ? defaults() : load();
+// Bereinigten Stand gleich sichern, damit die alten Beispiele auch gespeichert weg sind
+try { if (localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* egal */ }
 const listeners = new Set<() => void>();
 
 export function getState() { return state; }
