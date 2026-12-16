@@ -114,6 +114,7 @@ export function useTimer(mode: Mode, active: boolean) {
   const resetMarks = () => { scheduled.current.clear(); spoken.current.clear(); };
 
   const start = () => {
+    stopAll(); // nichts aus Vorschau oder letztem Lauf nachklingen lassen
     unlock(getState().settings);
     const t = Date.now();
     if (snap.status === 'ready') {

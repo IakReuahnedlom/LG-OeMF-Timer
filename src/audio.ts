@@ -52,7 +52,6 @@ export function unlock(settings: Settings) {
   if ('speechSynthesis' in window && settings.voiceEnabled) {
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
-    u.onend = resumeCtx;
     speechSynthesis.speak(u);
   }
 }
@@ -466,7 +465,6 @@ export function say(text: string, s: Settings) {
   if (v) u.voice = v;
   u.volume = Math.min(1, s.volume + 0.2);
   u.rate = 1.05;
-  u.onend = u.onerror = resumeCtx;
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
@@ -491,10 +489,6 @@ const cueTimers = new Set<number>();
 let wantedSig = '';
 let readySig = '';
 let renderJob = 0;
-
-function resumeCtx() {
-  if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
-}
 
 function elements(k: ClipKey): HTMLAudioElement[] {
   if (!clips[k]) {
@@ -576,15 +570,20 @@ export async function prepareClips(s: Settings) {
 }
 
 /** Im Tipp aufrufen: jedes Element einmal kurz anspielen, danach darf es ohne Tipp spielen (iOS). */
+const primed = new WeakSet<HTMLAudioElement>();
 function primeClips() {
+  // Stumm anspielen: Das Freischalten klappt auch stumm, und es ist garantiert nichts zu hören.
+  // Jedes Element nur einmal, ein neuer src ändert daran nichts.
   for (const k of [...CLIP_KEYS, ...VOICE_KEYS]) for (const e of elements(k)) {
+    if (primed.has(e)) continue;
+    primed.add(e);
     if (!e.src) e.src = SILENT_WAV;
     try {
-      e.currentTime = 0;
+      e.muted = true;
       const p = e.play();
-      const stop = () => { e.pause(); e.currentTime = 0; };
-      if (p) p.then(stop, () => {}); else stop();
-    } catch { /* nicht schlimm */ }
+      const stop = () => { e.pause(); e.currentTime = 0; e.muted = false; };
+      if (p) p.then(stop, () => { e.muted = false; primed.delete(e); }); else stop();
+    } catch { e.muted = false; primed.delete(e); }
   }
 }
 
@@ -593,10 +592,14 @@ export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount
   const key: ClipKey = sound === 'count' ? (lastCount ? 'countLast' : 'count') : sound;
   const voice = isVoice(key);
   const els = voice ? elements(key) : clips[key];
-  const fallback = () => { if (!voice) { resumeCtx(); playAt(sound, audioNow() + 0.02, s, lastCount); } };
+  // Web Audio nur als Rückfall und nur, wenn es gerade wirklich läuft. Ein angehaltener Kontext würde die
+  // Töne sonst sammeln und später auf einmal nachholen (doppelte Töne zur falschen Zeit).
+  const webAudioOk = () => !voice && ctx != null && ctx.state === 'running';
+  const fallback = (err?: unknown) => {
+    if ((err as DOMException | undefined)?.name === 'NotAllowedError' && webAudioOk()) playAt(sound, audioNow() + 0.02, s, lastCount);
+  };
   if (!voice && (readySig !== clipSig(s) || !els || !els[0].src.startsWith('blob:'))) {
-    resumeCtx();
-    playAt(sound, audioNow() + Math.max(0, delayS), s, lastCount);
+    if (webAudioOk()) playAt(sound, audioNow() + Math.max(0, delayS), s, lastCount);
     return;
   }
   const fire = () => {
@@ -608,7 +611,7 @@ export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount
       e.currentTime = voice ? 0 : LEAD - 0.01;
       const p = e.play();
       if (p) p.catch(fallback);
-    } catch { fallback(); }
+    } catch { /* dann eben nicht */ }
   };
   const t = window.setTimeout(fire, Math.max(0, delayS * 1000 - 15 - (voice ? LEAD * 1000 : 0)));
   cueTimers.add(t);
