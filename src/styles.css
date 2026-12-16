@@ -182,3 +182,6 @@ input, select { font: inherit; }
 .bt-delay input { flex: 1 1 100%; accent-color: var(--orange); height: 30px; }
 .bt-dot { width: 34px; height: 34px; border-radius: 50%; background: #333; flex: none; }
 .bt-dot.lit { background: var(--orange); box-shadow: 0 0 18px var(--orange); }
+
+.t-toggle { background: none; border: 0; padding: 2px 8px; color: inherit; font: inherit; font-size: 28px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.t-toggle:active { opacity: .6; }

@@ -46,6 +46,7 @@ function migrateSettings(x: Settings): Settings {
   if (!(x.soundScheme in SCHEMES)) x.soundScheme = 'pfeife';
   // Computerstimme (iPhone-Stimmen) ist vorerst ausgebaut; nur die eigenen Aufnahmen sprechen
   x.voiceEnabled = false;
+  if (x.headerTime !== 'remaining') x.headerTime = 'elapsed';
   x.btDelayMs = Math.max(0, Math.min(MAX_BT_DELAY, Math.round(+x.btDelayMs || 0)));
   return x;
 }

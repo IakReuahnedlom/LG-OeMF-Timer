@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { PHASE_LABEL, totalSeconds } from '../engine';
 import { clock } from '../format';
 import { PHASE_COLOR, pale } from '../theme';
-import { useStore } from '../store';
+import { actions, useStore } from '../store';
 import { useTimer } from '../useTimer';
 import type { Mode } from '../types';
 import { Gear, Play, Reset, Sliders, Stop } from './Icons';
@@ -51,10 +51,15 @@ export function TimerScreen({ mode, active, onEdit, onSettings }: { mode: Mode; 
     nextBg = '#1e1e1e'; nextFg = '#9AA1AA';
   }
 
+  // Oben antippen: zwischen verstrichener und restlicher Zeit wechseln (Stoppuhr hat kein Ende)
+  const canToggle = total != null;
+  const showRemaining = canToggle && settings.headerTime === 'remaining';
   const headerValue = snap.status === 'ready'
     ? total != null ? clock(total * 1000, fmt) : ''
+    : showRemaining ? clock(Math.max(0, total! * 1000 - snap.totalElapsedMs), fmt)
     : clock(snap.totalElapsedMs, fmt, false);
-  const headerHint = snap.status === 'ready' ? (total != null ? 'Gesamt' : '') : 'Verstrichen';
+  const headerHint = snap.status === 'ready' ? (total != null ? 'Gesamt' : '') : showRemaining ? 'Restzeit' : 'Verstrichen';
+  const toggleHeader = () => actions.setSettings({ headerTime: settings.headerTime === 'remaining' ? 'elapsed' : 'remaining' });
 
   const running = snap.status === 'running';
   const R = 58;
@@ -66,7 +71,14 @@ export function TimerScreen({ mode, active, onEdit, onSettings }: { mode: Mode; 
         <button className="icon-btn phase-tint" aria-label="Einstellungen" onClick={onSettings}><Gear /></button>
         <div className="timer-title phase-tint">
           <div className="t-name">{selectedName ?? TITLE[mode]}</div>
-          <div className="t-total">{headerValue}{headerHint && <span className="t-hint"> {headerHint}</span>}</div>
+          {canToggle ? (
+            <button className="t-total t-toggle" onClick={toggleHeader}
+              aria-label={showRemaining ? 'Restzeit, antippen für verstrichene Zeit' : 'Verstrichene Zeit, antippen für Restzeit'}>
+              {headerValue}{headerHint && <span className="t-hint"> {headerHint} ⇄</span>}
+            </button>
+          ) : (
+            <div className="t-total">{headerValue}{headerHint && <span className="t-hint"> {headerHint}</span>}</div>
+          )}
         </div>
         <button className="icon-btn phase-tint" aria-label="Timer einstellen" onClick={onEdit} disabled={running}><Sliders /></button>
       </header>

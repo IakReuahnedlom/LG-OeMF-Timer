@@ -60,6 +60,8 @@ export interface Settings {
   screenFlash: boolean;
   paleColors: boolean;
   timeFormat: TimeFormat;
+  /** Oben im Timer: verstrichene oder restliche Gesamtzeit */
+  headerTime: 'elapsed' | 'remaining';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -80,4 +82,5 @@ export const DEFAULT_SETTINGS: Settings = {
   screenFlash: false,
   paleColors: false,
   timeFormat: 'mm:ss',
+  headerTime: 'elapsed',
 };
