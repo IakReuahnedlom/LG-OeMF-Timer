@@ -492,10 +492,15 @@ let renderJob = 0;
 
 function elements(k: ClipKey): HTMLAudioElement[] {
   if (!clips[k]) {
-    clips[k] = [0, 1].map(() => {
+    // Aufnahmen überschneiden sich nie: ein Element reicht, dann kann auch nichts doppelt laufen
+    clips[k] = (isVoice(k) ? [0] : [0, 1]).map(() => {
       const e = new Audio();
       e.preload = 'auto';
       e.setAttribute('playsinline', '');
+      e.addEventListener('playing', () => {
+        const since = pendingAt.get(e);
+        if (since != null) { pendingAt.delete(e); const ms = Math.round(performance.now() - since); if (ms > 150) log(`${k}: spielt erst nach ${ms} ms`); }
+      });
       if (isVoice(k)) setSrc(e, `${import.meta.env.BASE_URL}sounds/${VOICE_FILES[k]}`);
       return e;
     });
@@ -570,6 +575,8 @@ export async function prepareClips(s: Settings) {
 
 /** Im Tipp aufrufen: jedes Element einmal kurz anspielen, danach darf es ohne Tipp spielen (iOS). */
 const primed = new WeakSet<HTMLAudioElement>();
+/** Wann play() aufgerufen wurde, solange der Ton noch nicht wirklich läuft */
+const pendingAt = new WeakMap<HTMLAudioElement, number>();
 /** Die eigentliche Datei je Element; während des Freischaltens steckt kurz Stille drin */
 const realSrc = new WeakMap<HTMLAudioElement, string>();
 const priming = new WeakSet<HTMLAudioElement>();
@@ -592,7 +599,17 @@ export const audioLog: string[] = [];
 function log(msg: string) {
   const t = new Date().toLocaleTimeString('de-DE');
   audioLog.push(`${t} ${msg}`);
-  if (audioLog.length > 40) audioLog.shift();
+  if (audioLog.length > 80) audioLog.shift();
+}
+
+/** Datei stumm einmal anlaufen lassen, damit iOS sie lädt und der erste echte Einsatz nicht hängt */
+function warm(e: HTMLAudioElement) {
+  try {
+    e.muted = true;
+    const p = e.play();
+    const done = () => { if (!pendingAt.has(e)) { e.pause(); e.currentTime = 0; } e.muted = false; };
+    if (p) p.then(done, () => { e.muted = false; }); else done();
+  } catch { e.muted = false; }
 }
 
 /**
@@ -612,7 +629,7 @@ function primeClips() {
       priming.delete(e);
       try { e.pause(); } catch { /* egal */ }
       const url = realSrc.get(e);
-      if (url) { e.src = url; e.load(); } else e.removeAttribute('src');
+      if (url) { e.src = url; e.load(); warm(e); } else e.removeAttribute('src');
     };
     try {
       e.muted = false;
@@ -646,11 +663,16 @@ export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount
     const i = (rr[key] = ((rr[key] ?? 0) + 1) % els!.length);
     const e = els![i];
     if (priming.has(e)) { log(`${key}: noch beim Freischalten`); return; }
+    // Hängt noch ein früherer Einsatz desselben Tons, abbrechen, statt ihn verspätet doppelt zu hören
+    for (const o of els!) if (pendingAt.has(o)) { pendingAt.delete(o); try { o.pause(); } catch { /* egal */ } log(`${key}: hing noch, abgebrochen`); }
     try {
+      e.muted = false;
       // Aufnahmen: von vorn, dafür früher gestartet (siehe unten); erzeugte Klänge: Stille überspringen
       e.currentTime = voice ? 0 : LEAD - 0.01;
+      pendingAt.set(e, performance.now());
+      if (voice) log(`${key} ▶`);
       const p = e.play();
-      if (p) p.catch((err) => { log(`${key}: ${err?.name ?? err}`); fallback(err); });
+      if (p) p.catch((err) => { pendingAt.delete(e); log(`${key}: ${err?.name ?? err}`); fallback(err); });
     } catch { /* dann eben nicht */ }
   };
   const t = window.setTimeout(fire, Math.max(0, delayS * 1000 - 15 - (voice ? LEAD * 1000 : 0)));
