@@ -14,13 +14,22 @@
   </head>
   <body>
     <!-- Kurzer Startbildschirm, nur beim echten Öffnen (aus dem Hintergrund lädt die Seite nicht neu) -->
-    <div id="splash" style="position:fixed;inset:0;z-index:1000;background:#fff;display:flex;align-items:center;justify-content:center;transition:opacity .3s ease">
-      <img src="./splash.jpg" alt="LG Oerather Mühlenfeld – Hybrid Fitness Crew Erkelenz" style="max-width:92vw;max-height:88vh;object-fit:contain" />
+    <div id="splash" style="position:fixed;inset:0;z-index:1000;background:#fff;display:flex;align-items:center;justify-content:center;transition:background-color .6s ease .2s, opacity .5s ease">
+      <img src="./splash.jpg" alt="LG Oerather Mühlenfeld – Hybrid Fitness Crew Erkelenz" style="max-width:92vw;max-height:88vh;object-fit:contain;transition:opacity .4s ease, transform .7s cubic-bezier(.4,0,.2,1)" />
     </div>
     <script>
       (function () {
-        var el = document.getElementById('splash'), done = false;
-        function hide() { if (done) return; done = true; el.style.opacity = '0'; el.style.pointerEvents = 'none'; setTimeout(function () { el.remove(); }, 350); }
+        // Sanfter Übergang: Bild zieht sich zurück und blendet aus, Weiß wird zum dunklen App-Hintergrund, dann weg
+        var el = document.getElementById('splash'), img = el.querySelector('img'), done = false;
+        function hide() {
+          if (done) return; done = true;
+          el.style.pointerEvents = 'none';
+          img.style.opacity = '0';
+          img.style.transform = 'scale(.92)';
+          el.style.backgroundColor = '#121212';
+          setTimeout(function () { el.style.opacity = "0"; }, 600);
+          setTimeout(function () { el.remove(); }, 1150);
+        }
         setTimeout(hide, 1100);
         el.addEventListener('click', hide);
       })();
