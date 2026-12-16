@@ -41,6 +41,8 @@ function migrateSettings(x: Settings): Settings {
   // Version 1.0 kannte 'duck'; das folgte auf dem iPhone dem Stummschalter. Jetzt: immer hörbar.
   if ((x.musicMode as string) !== 'mix' && x.musicMode !== 'solo') x.musicMode = 'solo';
   if (!(x.soundScheme in SCHEMES)) x.soundScheme = 'pfeife';
+  // Computerstimme (iPhone-Stimmen) ist vorerst ausgebaut; nur die eigenen Aufnahmen sprechen
+  x.voiceEnabled = false;
   return x;
 }
 

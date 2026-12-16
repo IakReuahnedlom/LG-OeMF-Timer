@@ -87,7 +87,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
             onChange={(v) => set({ whistleAt: v as Settings['whistleAt'] })} />
           <Toggle label="Pfiff beim Drücken auf Start" hint="Schon vor der Vorbereitung pfeifen" value={s.whistleOnStart} disabled={!s.soundEnabled}
             onChange={(v) => set({ whistleOnStart: v })} />
-          <Toggle label="Jubel am Ende" hint="Grölende Menge und „Yeah! Great job!“ nach dem Schlusspfiff" value={s.cheer} disabled={!s.soundEnabled}
+          <Toggle label="Jubel am Ende" hint="Grölende, klatschende Menge nach dem Schlusspfiff" value={s.cheer} disabled={!s.soundEnabled}
             onChange={(v) => { set({ cheer: v }); if (v) testCheer(s); }} />
           <button className={`row setting ${!s.soundEnabled ? 'disabled' : ''}`} disabled={!s.soundEnabled} onClick={() => testCheer(s)}>
             <span className="row-text"><span className="row-label">Jubel anhören</span></span>
@@ -110,15 +110,9 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           </button>
         </Group>
 
-        <Group title="Stimme">
-          <Toggle label="Stimmassistent" hint="Sagt die Phasen an" value={s.voiceEnabled}
-            onChange={(v) => { set({ voiceEnabled: v }); if (v) { unlock({ ...s, voiceEnabled: true }); say('Aktivität', { ...s, voiceEnabled: true }); } }} />
-          <Choice label="Stimme" disabled={!s.voiceEnabled || voices.length === 0}
-            value={s.voiceURI ?? ''} options={[['', 'Standard'], ...germanVoiceOptions()]}
-            onChange={(v) => { set({ voiceURI: v || null }); say('Runde eins', { ...s, voiceEnabled: true, voiceURI: v || null }); }} />
+        <Group title="Ansagen">
           <Toggle label="Vereins-Ansagen" hint="Eure Aufnahmen: Ansage zum Start und „Noch 20 / 10 Sekunden“" value={s.voiceClips} disabled={!s.soundEnabled}
             onChange={(v) => set({ voiceClips: v })} />
-          <Toggle label="Runden ansagen" hint="„Runde 3 von 8“ statt nur „Aktivität“" value={s.announceNext} disabled={!s.voiceEnabled} onChange={(v) => set({ announceNext: v })} />
         </Group>
 
         <Group title="Anzeige">

@@ -380,7 +380,6 @@ export function testCheer(s: Settings) {
   master!.gain.value = s.volume;
   stopAll();
   cheerAt(audioNow() + 0.05);
-  shoutAfter(600, s);
 }
 
 /** Vorhören eines Schemas (aus einem Tipp heraus) */
