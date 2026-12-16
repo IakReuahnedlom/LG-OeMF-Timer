@@ -413,7 +413,7 @@ export function stopAll() {
   clearTimeout(shoutTimer);
   cueTimers.forEach((t) => clearTimeout(t));
   cueTimers.clear();
-  Object.values(clips).forEach((els) => els?.forEach((e) => { try { e.pause(); } catch { /* egal */ } }));
+  stopPlayers();
   live.forEach((n) => { try { n.stop(); } catch { /* schon beendet */ } });
   live.clear();
   if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -468,10 +468,12 @@ export function say(text: string, s: Settings) {
   speechSynthesis.speak(u);
 }
 
-// ---- Timer-Töne über <audio>-Elemente ----
-// Auf dem iPhone legt die Sprachausgabe Web Audio still, sobald eine Ansage läuft. Deshalb werden die Signale
-// vorab in kleine WAV-Dateien gerechnet und im Timer über <audio>-Elemente abgespielt; die vertragen sich
-// mit der Sprachausgabe. Web Audio bleibt nur als Rückfall, falls etwas davon nicht klappt.
+// ---- Timer-Töne über zwei <audio>-Player ----
+// Alle Signale werden vorab zu kleinen Audiodateien (blob:) und laufen im Timer über genau zwei
+// <audio>-Elemente: eins für Pfiff/Piepen, eins für eure Aufnahmen. Beide werden beim Tipp auf Start mit
+// einer stillen Datei freigeschaltet und bekommen dann für jeden Einsatz die passende Datei.
+// Genau so lief der Ton-Test auf dem iPhone fehlerfrei (Schritte D bis G). Mehr Elemente, stummes
+// Vorladen und Springen an eine Stelle in der Datei sind bewusst weggelassen.
 
 type ClipKey = 'count' | 'countLast' | 'phase' | 'lap' | 'finish' | 'tick' | VoiceKey;
 type VoiceKey = 'say20' | 'say10' | 'go' | 'pauseZZ' | 'lastRound' | 'done';
@@ -485,31 +487,20 @@ const VOICE_FILES: Record<VoiceKey, string> = {
 export const synthCheer = (s: Settings) => s.cheer && !s.voiceClips;
 const VOICE_KEYS = Object.keys(VOICE_FILES) as VoiceKey[];
 const isVoice = (k: ClipKey): k is VoiceKey => k in VOICE_FILES;
-/** Stille am Anfang jeder Datei: Puffer fürs Freischalten per Tipp; beim echten Abspielen wird sie übersprungen */
+/** Stille am Anfang jeder Datei; der Einsatz startet um so viel früher */
 const LEAD = 0.3;
-const clips: Partial<Record<ClipKey, HTMLAudioElement[]>> = {};
-const rr: Partial<Record<ClipKey, number>> = {};
+/** blob:-Adresse je Klang */
+const clipUrls: Partial<Record<ClipKey, string>> = {};
 const cueTimers = new Set<number>();
 let wantedSig = '';
 let readySig = '';
 let renderJob = 0;
 
-function elements(k: ClipKey): HTMLAudioElement[] {
-  if (!clips[k]) {
-    // Aufnahmen überschneiden sich nie: ein Element reicht, dann kann auch nichts doppelt laufen
-    clips[k] = (isVoice(k) ? [0] : [0, 1]).map(() => {
-      const e = new Audio();
-      e.preload = 'auto';
-      e.setAttribute('playsinline', '');
-      e.addEventListener('playing', () => {
-        const since = pendingAt.get(e);
-        if (since != null) { pendingAt.delete(e); const ms = Math.round(performance.now() - since); if (ms > 150) log(`${k}: spielt erst nach ${ms} ms`); }
-      });
-      if (isVoice(k)) setSrc(e, voiceBlobs[k] ?? `${import.meta.env.BASE_URL}sounds/${VOICE_FILES[k]}`);
-      return e;
-    });
-  }
-  return clips[k]!;
+export const audioLog: string[] = [];
+function log(msg: string) {
+  const t = new Date().toLocaleTimeString('de-DE');
+  audioLog.push(`${t} ${msg}`);
+  if (audioLog.length > 80) audioLog.shift();
 }
 
 function toWav(b: AudioBuffer): Blob {
@@ -546,11 +537,9 @@ function clipSig(s: Settings) { return `${s.soundScheme}|${synthCheer(s) ? 1 : 0
 
 /** Klänge für die aktuellen Einstellungen vorbereiten (ohne Tipp möglich). */
 /**
- * Aufnahmen einmal komplett laden und als blob:-Adresse abspielen. Direkt aus dem App-Speicher
- * (Service Worker) spielt Safari Audio oft nicht ab, weil es Teilstücke anfordert, die der Speicher
- * nicht liefert. blob:-Adressen gehen nicht über den Service Worker; so laufen schon die erzeugten Töne.
+ * Aufnahmen einmal komplett laden und als blob:-Adresse abspielen (nicht direkt aus dem
+ * Service-Worker-Speicher, das mag Safari bei Audio nicht).
  */
-const voiceBlobs: Partial<Record<VoiceKey, string>> = {};
 let voicesLoading: Promise<void> | null = null;
 function loadVoices() {
   if (voicesLoading) return voicesLoading;
@@ -558,13 +547,11 @@ function loadVoices() {
     try {
       const r = await fetch(`${import.meta.env.BASE_URL}sounds/${VOICE_FILES[k]}`);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const url = URL.createObjectURL(await r.blob());
-      voiceBlobs[k] = url;
-      if (clips[k]) for (const e of clips[k]!) setSrc(e, url);
+      clipUrls[k] = URL.createObjectURL(await r.blob());
     } catch (err) {
       log(`${k}: Laden fehlgeschlagen (${(err as Error)?.message ?? err})`);
     }
-  })).then(() => { log(`Aufnahmen geladen: ${Object.keys(voiceBlobs).length} von ${VOICE_KEYS.length}`); });
+  })).then(() => { log(`Aufnahmen geladen: ${VOICE_KEYS.filter((k) => clipUrls[k]).length} von ${VOICE_KEYS.length}`); });
   return voicesLoading;
 }
 
@@ -590,10 +577,10 @@ export async function prepareClips(s: Settings) {
       urls[k] = await renderClip(defs[k][0], defs[k][1], s.volume);
       if (job !== renderJob) { Object.values(urls).forEach((u) => URL.revokeObjectURL(u)); return; }
     }
-    for (const k of CLIP_KEYS) for (const e of elements(k)) {
-      const old = realSrc.get(e) ?? '';
-      setSrc(e, urls[k]);
-      if (old.startsWith('blob:') && !Object.values(urls).includes(old)) setTimeout(() => URL.revokeObjectURL(old), 2000);
+    for (const k of CLIP_KEYS) {
+      const old = clipUrls[k];
+      clipUrls[k] = urls[k];
+      if (old) setTimeout(() => URL.revokeObjectURL(old), 15000);
     }
     readySig = sig;
   } catch {
@@ -602,16 +589,25 @@ export async function prepareClips(s: Settings) {
 }
 
 /** Im Tipp aufrufen: jedes Element einmal kurz anspielen, danach darf es ohne Tipp spielen (iOS). */
-const primed = new WeakSet<HTMLAudioElement>();
-/** Wann play() aufgerufen wurde, solange der Ton noch nicht wirklich läuft */
-const pendingAt = new WeakMap<HTMLAudioElement, number>();
-/** Die eigentliche Datei je Element; während des Freischaltens steckt kurz Stille drin */
-const realSrc = new WeakMap<HTMLAudioElement, string>();
-const priming = new WeakSet<HTMLAudioElement>();
+type Channel = 'signal' | 'voice';
+const players: Partial<Record<Channel, HTMLAudioElement>> = {};
+const startedAt = new WeakMap<HTMLAudioElement, { key: string; t: number }>();
 
-function setSrc(e: HTMLAudioElement, url: string) {
-  realSrc.set(e, url);
-  if (!priming.has(e)) { e.src = url; e.load(); }
+function player(ch: Channel): HTMLAudioElement {
+  let e = players[ch];
+  if (!e) {
+    e = new Audio();
+    e.setAttribute('playsinline', '');
+    e.preload = 'auto';
+    const el = e;
+    el.addEventListener('playing', () => {
+      const st = startedAt.get(el);
+      if (st) { startedAt.delete(el); const ms = Math.round(performance.now() - st.t); if (ms > 250) log(`${st.key}: spielt erst nach ${ms} ms`); }
+    });
+    el.addEventListener('error', () => log(`${ch}: Datei-Fehler ${el.error?.code ?? ''}`));
+    players[ch] = el;
+  }
+  return e;
 }
 
 let silentUrl = '';
@@ -623,86 +619,52 @@ function silence(): string {
   return silentUrl;
 }
 
-export const audioLog: string[] = [];
-function log(msg: string) {
-  const t = new Date().toLocaleTimeString('de-DE');
-  audioLog.push(`${t} ${msg}`);
-  if (audioLog.length > 80) audioLog.shift();
-}
-
-/** Datei stumm einmal anlaufen lassen, damit iOS sie lädt und der erste echte Einsatz nicht hängt */
-function warm(e: HTMLAudioElement) {
-  try {
-    e.muted = true;
-    const p = e.play();
-    const done = () => { if (!pendingAt.has(e)) { e.pause(); e.currentTime = 0; } e.muted = false; };
-    if (p) p.then(done, () => { e.muted = false; }); else done();
-  } catch { e.muted = false; }
-}
-
-/**
- * Im Tipp aufrufen. iOS lässt ein <audio> erst ohne Tipp spielen, wenn es einmal per Tipp gespielt hat
- * (hörbar, stumm zählt nicht). Damit dabei nichts zu hören ist, bekommt jedes Element kurz eine stille
- * Datei, wird angespielt und danach wieder auf seinen eigentlichen Ton gesetzt. Die Freigabe bleibt.
- */
+/** Im Tipp aufrufen: beide Player mit einer stillen Datei hörbar anspielen; danach dürfen sie ohne Tipp spielen. */
 function primeClips() {
-  const quiet = silence();
-  let ok = 0, bad = 0;
-  const all = [...CLIP_KEYS, ...VOICE_KEYS].flatMap((k) => elements(k));
-  for (const e of all) {
-    if (primed.has(e)) continue;
-    primed.add(e);
-    priming.add(e);
-    const restore = () => {
-      priming.delete(e);
-      try { e.pause(); } catch { /* egal */ }
-      const url = realSrc.get(e);
-      if (url) { e.src = url; e.load(); warm(e); } else e.removeAttribute('src');
-    };
+  for (const ch of ['signal', 'voice'] as Channel[]) {
+    const e = player(ch);
     try {
       e.muted = false;
-      e.src = quiet;
+      e.src = silence();
       const p = e.play();
-      if (p) p.then(() => { ok++; restore(); }, (err) => { bad++; primed.delete(e); restore(); log(`Freischalten fehlgeschlagen: ${err?.name ?? err}`); });
-      else restore();
-    } catch (err) { primed.delete(e); restore(); log(`Freischalten Fehler: ${(err as Error)?.name}`); }
+      if (p) p.then(() => log(`${ch}: freigeschaltet`), (err) => log(`${ch}: Freischalten ${err?.name ?? err}`));
+    } catch (err) { log(`${ch}: Freischalten Fehler ${(err as Error)?.name}`); }
   }
-  setTimeout(() => { if (ok || bad) log(`Freigeschaltet: ${ok}, blockiert: ${bad}`); }, 1500);
+}
+
+function stopPlayers() {
+  for (const e of Object.values(players)) { try { e?.pause(); } catch { /* egal */ } }
 }
 
 /** Timer-Signal in delayS Sekunden abspielen. */
 export function scheduleCue(sound: Sound, delayS: number, s: Settings, lastCount = false) {
   const key: ClipKey = sound === 'count' ? (lastCount ? 'countLast' : 'count') : sound;
   const voice = isVoice(key);
-  const els = voice ? elements(key) : clips[key];
-  // Web Audio nur als Rückfall und nur, wenn es gerade wirklich läuft. Ein angehaltener Kontext würde die
-  // Töne sonst sammeln und später auf einmal nachholen (doppelte Töne zur falschen Zeit).
   const webAudioOk = () => !voice && ctx != null && ctx.state === 'running';
-  const fallback = (err?: unknown) => {
-    if ((err as DOMException | undefined)?.name === 'NotAllowedError' && webAudioOk()) playAt(sound, audioNow() + 0.02, s, lastCount);
-  };
-  if (!voice && (readySig !== clipSig(s) || !els || !(realSrc.get(els[0]) ?? '').startsWith('blob:'))) {
+  if (!voice && readySig !== clipSig(s)) {
     log(`${key}: Klänge noch nicht fertig`);
     if (webAudioOk()) playAt(sound, audioNow() + Math.max(0, delayS), s, lastCount);
     return;
   }
   const fire = () => {
     cueTimers.delete(t);
-    const i = (rr[key] = ((rr[key] ?? 0) + 1) % els!.length);
-    const e = els![i];
-    if (priming.has(e)) { log(`${key}: noch beim Freischalten`); return; }
-    // Hängt noch ein früherer Einsatz desselben Tons, abbrechen, statt ihn verspätet doppelt zu hören
-    for (const o of els!) if (pendingAt.has(o)) { pendingAt.delete(o); try { o.pause(); } catch { /* egal */ } log(`${key}: hing noch, abgebrochen`); }
+    const url = clipUrls[key];
+    if (!url) { log(`${key}: Datei fehlt`); return; }
+    const e = player(voice ? 'voice' : 'signal');
     try {
-      e.muted = false;
-      // Aufnahmen: von vorn, dafür früher gestartet (siehe unten); erzeugte Klänge: Stille überspringen
-      e.currentTime = voice ? 0 : LEAD - 0.01;
-      pendingAt.set(e, performance.now());
+      if (e.src !== url) e.src = url;
+      e.currentTime = 0;
+      startedAt.set(e, { key, t: performance.now() });
       if (voice) log(`${key} ▶`);
       const p = e.play();
-      if (p) p.catch((err) => { pendingAt.delete(e); log(`${key}: ${err?.name ?? err}`); fallback(err); });
-    } catch { /* dann eben nicht */ }
+      if (p) p.catch((err) => {
+        startedAt.delete(e);
+        log(`${key}: ${err?.name ?? err}`);
+        if (err?.name === 'NotAllowedError' && webAudioOk()) playAt(sound, audioNow() + 0.02, s, lastCount);
+      });
+    } catch (err) { log(`${key}: Fehler ${(err as Error)?.name}`); }
   };
-  const t = window.setTimeout(fire, Math.max(0, delayS * 1000 - 15 - (voice ? LEAD * 1000 : 0)));
+  // Jede Datei beginnt mit LEAD Sekunden Stille: so viel früher starten
+  const t = window.setTimeout(fire, Math.max(0, (delayS - LEAD) * 1000));
   cueTimers.add(t);
 }
