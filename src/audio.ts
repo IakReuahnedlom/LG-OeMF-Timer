@@ -28,6 +28,7 @@ export function applyAudioSession(mode: MusicMode) {
 
 /** Muss aus einem Tipp heraus aufgerufen werden (iOS). */
 let keepAlive: HTMLAudioElement | null = null;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
 export function unlock(settings: Settings) {
@@ -35,7 +36,9 @@ export function unlock(settings: Settings) {
   applyAudioSession(settings.musicMode);
   // Ohne audioSession-API (ältere iOS-Versionen) schaltet der Stummschalter Web Audio stumm.
   // Ein stilles HTML-Audio im Loop hebt das auf.
-  if (!audioSessionSupported() && !keepAlive) {
+  // Nur auf älteren iPhones nötig. Am Rechner würde das Endlos-Audio dauerhaft als „spielt gerade“
+  // in der Mediensteuerung und auf dem Sperrbildschirm stehen.
+  if (isIOS() && !audioSessionSupported() && !keepAlive) {
     keepAlive = new Audio(SILENT_WAV);
     keepAlive.loop = true;
     keepAlive.setAttribute('playsinline', '');
@@ -603,6 +606,7 @@ function player(ch: Channel): HTMLAudioElement {
     e.setAttribute('playsinline', '');
     e.preload = 'auto';
     const el = e;
+    el.addEventListener('ended', () => releaseSoon());
     el.addEventListener('playing', () => {
       const st = startedAt.get(el);
       if (st) { startedAt.delete(el); const ms = Math.round(performance.now() - st.t); if (ms > 250) log(`${st.key}: spielt erst nach ${ms} ms`); }
@@ -633,6 +637,29 @@ function primeClips() {
       if (p) p.then(() => log(`${ch}: freigeschaltet`), (err) => log(`${ch}: Freischalten ${err?.name ?? err}`));
     } catch (err) { log(`${ch}: Freischalten Fehler ${(err as Error)?.name}`); }
   }
+}
+
+/**
+ * Wenn der Timer nicht läuft und nichts mehr ansteht: Player leeren. Sonst zeigen Browser und
+ * Betriebssystem die App weiter als Medienwiedergabe an (Mediensteuerung, Sperrbildschirm).
+ */
+let playersInUse = false;
+let releaseTimer = 0;
+export function setPlayersInUse(on: boolean) {
+  playersInUse = on;
+  if (!on) releaseSoon();
+}
+function releaseSoon() {
+  clearTimeout(releaseTimer);
+  releaseTimer = window.setTimeout(() => {
+    if (playersInUse || cueTimers.size) return;
+    const els = Object.values(players).filter(Boolean) as HTMLAudioElement[];
+    if (els.some((e) => !e.paused && !e.ended)) return;
+    for (const e of els) { try { e.pause(); e.removeAttribute('src'); e.load(); } catch { /* egal */ } }
+    if (keepAlive) { try { keepAlive.pause(); keepAlive.removeAttribute('src'); keepAlive.load(); } catch { /* egal */ } keepAlive = null; }
+    const ms = (navigator as any).mediaSession;
+    if (ms) { try { ms.metadata = null; ms.playbackState = 'none'; } catch { /* egal */ } }
+  }, 1500);
 }
 
 function stopPlayers() {
